@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>韩语直播学习</title>
 <style>
-:root{color-scheme:light;--bg:#f6f6f3;--surface:#fff;--surface2:#efefea;--text:#161616;--dim:#74746e;--border:rgba(22,22,22,.09);--accent:#161616;--accent2:#0e7c6b;--coral:#d95336;--gold:#a97a12;--hot:#e4572e}
+:root{color-scheme:light;--bg:#f6f6f3;--surface:#fff;--surface2:#efefea;--text:#161616;--dim:#74746e;--border:rgba(22,22,22,.09);--accent:#161616;--accent2:#0e7c6b;--coral:#d95336;--gold:#a97a12;--hot:#e4572e;--subwin:clamp(190px,38dvh,350px)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font-family:"PingFang SC","Noto Sans SC",-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 .ko{font-family:"Apple SD Gothic Neo","Noto Sans KR","PingFang SC",sans-serif}
@@ -60,6 +60,10 @@ label.fl .field{margin-top:6px;font-weight:400}
 .notice a{color:inherit;font-weight:800}
 .diag{font-size:12px;color:var(--dim);margin:8px 2px 0;line-height:1.6;word-break:break-all}
 .modebar{display:flex;gap:8px;flex-wrap:wrap;padding:14px 2px 6px;scrollbar-width:none}.modebar::-webkit-scrollbar{display:none}
+#sublist{position:relative;height:var(--subwin);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:24px;padding:6px;scrollbar-width:thin;scrollbar-color:rgba(22,22,22,.25) transparent}
+#sublist::-webkit-scrollbar{width:5px}
+#sublist::-webkit-scrollbar-thumb{background:rgba(22,22,22,.22);border-radius:99px}
+.subspacer{height:calc(var(--subwin) - 84px);pointer-events:none}
 .subline{position:relative;display:flex;gap:10px;border-radius:18px;border:1px solid transparent;padding:12px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 96px}
 .subline:hover{background:var(--surface)}
 .subline.sel{border-color:rgba(0,0,0,.25);background:#f1f1ec}
@@ -114,6 +118,7 @@ label.fl .field{margin-top:6px;font-weight:400}
 @media(max-width:640px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr;gap:12px}.card .ct{font-size:14px}h1{font-size:30px}.word .ko{font-size:18px}}
 @media(max-width:420px){.grid{grid-template-columns:1fr}}
 @media(orientation:landscape) and (min-width:700px){
+ :root{--subwin:min(calc(100dvh - 64px),720px)}
  .livewrap{max-width:1440px}
  .split{display:grid;grid-template-columns:minmax(0,50%) minmax(0,1fr);column-gap:22px;align-items:start}
  .leftcol{position:sticky;top:12px}
@@ -225,8 +230,20 @@ function cardHTML(it){var prog=lsGet("progress",{})[it.id];
  +esc(it.date||"")+(it.members?" · "+esc(it.members):"")+'<br>'
  +(it.lineCount?it.lineCount+" 句韩中字幕":"暂无字幕，可打开后粘贴")
  +(prog&&prog>5?" · 学到 "+fmt(prog):"")+'</span></span></button>'}
+function heroItem(){
+ var prog=lsGet("progress",{}),recent=lsGet("lastPlayed",null);
+ if(recent&&recent.id!=null){var it=findItem(recent.id);
+  if(it)return{item:it,label:"继续学习",prog:prog[it.id]||0}}
+ /* older saves only have progress seconds, no play order: use the furthest one */
+ var ids=Object.keys(prog).filter(function(id){return prog[id]>0&&findItem(isNaN(+id)?id:+id)});
+ if(ids.length){ids.sort(function(a,b){return prog[b]-prog[a]});
+  var it2=findItem(isNaN(+ids[0])?ids[0]:+ids[0]);
+  if(it2)return{item:it2,label:"继续学习",prog:prog[ids[0]]}}
+ var lives=CAT.filter(function(x){return x.cat==="live"&&x.lineCount>0});
+ lives.sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||b.id-a.id});
+ return lives[0]?{item:lives[0],label:"最新直播",prog:0}:null}
 function renderHome(){
- var c=counts(),pod=CAT.filter(function(x){return x.cat==="podcast"})[0];
+ var c=counts(),hero=heroItem();
  var list=filteredHome(),shown=list.slice(0,homeState.shown);
  var prac=practiceList();
  $("#app").innerHTML='<main class="wrap">'
@@ -234,10 +251,11 @@ function renderHome(){
  +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'
  +'<div class="searchbar"><span aria-hidden="true">🔍</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
  +'<div class="chips">'+MEMBERS.map(function(m){return '<button class="pill'+(homeState.member===m?" on":"")+'" data-member="'+esc(m)+'">'+esc(m)+'</button>'}).join("")+'</div>'
- +(pod&&homeState.member==="全部"&&!homeState.q?'<button class="hero" data-open="'+pod.id+'">'+thumbHTML(pod)
-   +'<span class="hbody"><span class="tag">最新播客</span><span class="ht">'+esc(pod.title)+'</span>'
-   +'<span class="meta">'+esc(pod.date)+' · '+esc(pod.members)+' · '+pod.lineCount+' 句字幕</span>'
-   +'<span class="pill dark" style="align-self:flex-start">▶ 开始学</span></span></button>':"")
+ +(hero&&homeState.member==="全部"&&!homeState.q?'<button class="hero" data-open="'+esc(hero.item.id)+'">'+thumbHTML(hero.item)
+   +'<span class="hbody"><span class="tag" style="align-self:flex-start">'+hero.label+'</span><span class="ht">'+esc(hero.item.title)+'</span>'
+   +'<span class="meta">'+esc(hero.item.date||"")+(hero.item.members?" · "+esc(hero.item.members):"")+" · "+catLabel(hero.item.cat)
+   +(hero.item.lineCount?" · "+hero.item.lineCount+" 句字幕":"")+(hero.prog>5?" · 学到 "+fmt(hero.prog):"")+'</span>'
+   +'<span class="pill dark" style="align-self:flex-start">▶ '+(hero.label==="继续学习"?"继续学":"开始学")+'</span></span></button>':"")
  +(prac.length?'<section class="panel"><h2>我的练习</h2><p class="sub">你粘贴链接加进来的视频，存在这台设备的浏览器里。</p><div class="grid" style="margin-top:12px">'
    +prac.map(function(p){return cardHTML(findItem(p.id))}).join("")+'</div></section>':"")
  +'<p class="sub" style="margin:6px 2px 12px">'+list.length+' 条</p>'
@@ -411,6 +429,7 @@ async function renderLive(id){
  var it=findItem(id);
  if(!it){$("#app").innerHTML='<main class="wrap"><div class="empty">没找到这一条<br><button class="pill dark" onclick="go({type:\'home\'})">返回直播库</button></div></main>';return}
  destroyPlayer();
+ lsSet("lastPlayed",{id:id,at:Date.now()});
  var startSec=lsGet("progress",{})[id]||0;
  L={it:it,lines:[],mode:"subs",player:null,ready:false,state:-1,error:null,api:false,apiFail:false,
     playing:false,t:startSec,cur:-1,curWord:-1,rate:1,follow:true,loop:false,sel:-1,
@@ -435,8 +454,8 @@ async function renderLive(id){
  $("#lback").onclick=function(){saveProgress(true);go({type:"home"})};
  $("#lvocab").onclick=function(){saveProgress(true);go({type:"vocab"})};
  $$("[data-mode]").forEach(function(b){b.onclick=function(){setMode(b.dataset.mode)}});
- $("#tglZh").onclick=function(){L.showZh=!L.showZh;this.textContent="中文 "+(L.showZh?"开":"关");if(L.mode==="subs")renderSubs()};
- $("#tglRom").onclick=function(){L.showRom=!L.showRom;this.textContent="罗马音 "+(L.showRom?"开":"关");if(L.mode==="subs")renderSubs()};
+ $("#tglZh").onclick=function(){L.showZh=!L.showZh;this.textContent="中文 "+(L.showZh?"开":"关");if(L.mode==="subs"){renderSubs();scrollToCur(false)}};
+  $("#tglRom").onclick=function(){L.showRom=!L.showRom;this.textContent="罗马音 "+(L.showRom?"开":"关");if(L.mode==="subs"){renderSubs();scrollToCur(false)}};
  $("#followbtn").onclick=function(){L.follow=true;this.style.display="none";scrollToCur(true)};
  bindBottomBar();
  mountPlayer(startSec);
@@ -484,14 +503,14 @@ function saveProgress(force){if(!L)return;var now=Date.now();
  var p=lsGet("progress",{});p[L.it.id]=Math.floor(L.t);lsSet("progress",p)}
 function bindBottomBar(){
  $("#b-play").onclick=function(){togglePlay()};
- $("#b-back").onclick=function(){seekBy(-10)};
- $("#b-fwd").onclick=function(){seekBy(10)};
+ $("#b-back").onclick=function(){resumeFollow();seekBy(-10)};
+ $("#b-fwd").onclick=function(){resumeFollow();seekBy(10)};
  $("#b-prev").onclick=function(){jumpLine(-1)};
  $("#b-next").onclick=function(){jumpLine(1)};
  $("#b-loop").onclick=function(){L.loop=!L.loop;updateBottomBar()};
  $$(".rateseg [data-rate]").forEach(function(b){b.onclick=function(){setRate(+b.dataset.rate)}});
  $("#b-seek").onclick=function(e){var r=this.getBoundingClientRect(),d=durEst();
-  if(d)seekTo(Math.max(0,(e.clientX-r.left)/r.width*d),L.playing)};
+  if(d){resumeFollow();seekTo(Math.max(0,(e.clientX-r.left)/r.width*d),L.playing)}};
 }
 function setRate(r){L.rate=r;if(L.player&&L.ready){try{L.player.setPlaybackRate(r)}catch(e){}}
  var v=$("#directvideo");if(v)v.playbackRate=r;updateBottomBar();
@@ -581,12 +600,23 @@ function syncSubs(t,force){if(!L||!L.lines.length)return;
   $$(".word.cur",el).forEach(function(x){x.classList.remove("cur")})});
  if(i>=0){var el=$("#sub-"+i);if(el){el.classList.add("playing");
    var wb=$$(".word",el)[w];if(wb)wb.classList.add("cur");
-   if(lineChanged&&L.follow&&L.playing)scrollToCur(false)}}
+   if(lineChanged&&L.follow&&(L.playing||force))scrollToCur(true)}}
  updateBottomBar()}
 var progScrollAt=0;
+function resumeFollow(){if(!L)return;L.follow=true;var fb=$("#followbtn");if(fb)fb.style.display="none"}
 function scrollToCur(smooth){if(!L||L.cur<0)return;var el=$("#sub-"+L.cur);if(!el)return;
  progScrollAt=Date.now();
- el.scrollIntoView({block:"center",behavior:smooth?"smooth":"auto"})}
+ var list=$("#sublist");
+ if(!list){el.scrollIntoView({block:"start",behavior:smooth?"smooth":"auto"});return}
+ var top=Math.max(0,el.offsetTop-6),dist=Math.abs(list.scrollTop-top);
+ var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+ if(smooth&&!reduce&&dist<list.clientHeight*1.6){
+  list.scrollTo({top:top,behavior:"smooth"})}
+ else{list.scrollTop=top;
+  /* far jump: off-screen lines use estimated heights, re-align once rendered */
+  var myL=L,fix=function(){if(L!==myL||!list.isConnected)return;
+   var e2=$("#sub-"+L.cur);if(e2)list.scrollTop=Math.max(0,e2.offsetTop-6)};
+  requestAnimationFrame(fix);setTimeout(fix,90)}}
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
  var r=$("#pretry");if(r)r.onclick=function(){if(!L)return;
@@ -612,7 +642,7 @@ function updateDiag(){var d=$("#diag");if(!d||!L)return;
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
  $$("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
- if(m==="subs")renderSubs();else if(m==="dictation")renderDictation();
+ if(m==="subs"){renderSubs();scrollToCur(false)}else if(m==="dictation")renderDictation();
  else if(m==="fill")renderFill();else renderChat()}
 function markSel(){$$(".subline").forEach(function(el,i){el.classList.toggle("sel",i===L.sel);
  var d=$(".detail",el);if(d&&i!==L.sel)d.remove();
@@ -681,8 +711,9 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
    if(!lines.length){$("#paste-msg").textContent="没认出字幕内容，检查一下格式";return}
    L.lines=lines;savePracticeLines();renderSubs()};
   return}
- body.innerHTML='<div id="sublist">'+L.lines.map(subLineHTML).join("")+'</div>'
-  +'<p class="sub" style="text-align:center;padding:18px 0">共 '+L.lines.length+' 句 · 点句子跳到视频那一刻，点词查意思</p>';
+ body.innerHTML='<div id="sublist">'+L.lines.map(subLineHTML).join("")
+   +'<div class="subspacer" aria-hidden="true"></div></div>'
+  +'<p class="sub" style="text-align:center;padding:14px 0">共 '+L.lines.length+' 句 · 播放时当前句滑到最上面，上滑字幕可回看 · 点句子跳转，点词查意思</p>';
  var list=$("#sublist");
  list.addEventListener("click",function(e){
   var wb=e.target.closest("[data-word]"),rb=e.target.closest("[data-replay]"),
@@ -691,8 +722,8 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
   if(wb){e.stopPropagation();var p=wb.dataset.word.split(":");openWord(+p[0],+p[1]);return}
   if(rb){e.stopPropagation();replayLine(+rb.dataset.rline,+rb.dataset.replay);return}
   if(xb){e.stopPropagation();var i=+xb.dataset.expand;L.sel=L.sel===i?-1:i;renderSubsKeep();return}
-  if(sb){e.stopPropagation();var i2=+sb.dataset.seek;L.sel=i2;seekTo(L.lines[i2].start||0,true);markSel();return}
-  if(art&&!e.target.closest(".detail")){var i3=+art.dataset.line;L.sel=i3;
+  if(sb){e.stopPropagation();var i2=+sb.dataset.seek;L.sel=i2;resumeFollow();seekTo(L.lines[i2].start||0,true);markSel();return}
+  if(art&&!e.target.closest(".detail")){var i3=+art.dataset.line;L.sel=i3;resumeFollow();
    if(L.lines[i3].start!=null)seekTo(L.lines[i3].start,true);markSel()}});
  if(L.sel>=0)bindDetail(L.sel);
  /* manual scroll stops following */
@@ -700,7 +731,9 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
   list.addEventListener(ev,function(){if(Date.now()-progScrollAt<400)return;
    if(L.follow&&L.playing){L.follow=false;$("#followbtn").style.display="block"}},{passive:true})});
 }
-function renderSubsKeep(){var y=window.scrollY;renderSubs();window.scrollTo(0,y);
+function renderSubsKeep(){var y=window.scrollY,old=$("#sublist"),st=old?old.scrollTop:0;
+ renderSubs();window.scrollTo(0,y);
+ var list=$("#sublist");if(list)list.scrollTop=st;
  if(L.sel>=0)bindDetail(L.sel)}
 function parseSubs(text){var lines=[],blocks=String(text).replace(/\r/g,"").split(/\n\n+/);
  function ts(s){var m=s.match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/);if(!m)return null;
