@@ -70,13 +70,13 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .notice a{color:inherit;font-weight:800}
 .modebar{display:flex;gap:6px;flex-wrap:nowrap;width:min(100%,660px);margin:0 auto;padding:8px 0;scrollbar-width:none}
 .modebar .pill{flex:1 1 0;min-width:0;justify-content:center;padding:7px 2px;font-size:14px}
-#modebody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-#modebody>.panel{margin:6px 0;flex:none}
+#modebody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+#modebody>.panel{margin:6px 0;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #modebody>.empty{flex:none}
-#sublist{position:relative;flex:1 1 auto;min-height:140px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:24px;padding:6px;scrollbar-width:thin;scrollbar-color:rgba(22,22,22,.25) transparent}
+#sublist{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;scroll-behavior:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:24px;padding:6px;scrollbar-width:thin;scrollbar-color:rgba(22,22,22,.25) transparent}
 #sublist::-webkit-scrollbar{width:5px}
 #sublist::-webkit-scrollbar-thumb{background:rgba(22,22,22,.22);border-radius:99px}
-.subspacer{height:calc(100% - 96px);min-height:40px;pointer-events:none}
+.subspacer{height:calc(100% - 56px);min-height:40px;pointer-events:none}
 .subline{position:relative;display:flex;gap:10px;border-radius:18px;border:1px solid transparent;padding:12px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 124px}
 .subline:hover{background:var(--surface)}
 .subline.sel{border-color:rgba(0,0,0,.25);background:#f1f1ec}
@@ -713,6 +713,7 @@ function seekTo(sec,play){if(!L)return;sec=Math.max(0,sec);L.replayEnd=null;resu
  L.t=sec;syncSubs(sec,true);updateBottomBar();saveProgress(true)}
 function seekBy(d){var t=realTime();seekTo((t==null?L.t:t)+d,L.playing)}
 function togglePlay(){if(!L)return;
+ if(!L.playing){resumeFollow();if(L.mode==="subs")scrollToCur(true)}
  if(playerConnected()){playerCmd(L.playing?"pauseVideo":"playVideo",[]);return}
  var v=$("#directvideo");if(v){if(v.paused)v.play();else v.pause();return}
  if(L.it.yt){/* not connected yet: queue the tap, it plays the moment
@@ -798,44 +799,68 @@ function syncSubs(t,force){if(!L||!L.lines.length)return;
  var i=findLineAt(L.lines,t);
  var end=i>=0?lineEnd(L.lines,i):0;
  var w=i>=0&&t<end+0.4?curWordIdx(L.lines[i],end,t):-1;
- if(i===L.cur&&w===L.curWord&&!force){
-  /* self-heal: while following, current line must stay pinned to the
-     top of the subtitle window (layout shifts must not strand it) */
-  if(L.follow&&L.playing&&L.mode==="subs"&&i>=0&&Date.now()>=progScrollUntil){
-   var list0=$("#sublist"),el0=$("#sub-"+i);
-   if(list0&&el0&&Math.abs(list0.scrollTop-Math.max(0,el0.offsetTop-6))>12)scrollToCur(true)}
-  return}
+ if(i===L.cur&&w===L.curWord&&!force){pinCheck();return}
  var lineChanged=i!==L.cur;L.cur=i;L.curWord=w;
  if(L.mode!=="subs")return;
  $$(".subline.playing").forEach(function(el){el.classList.remove("playing");
   $$(".word.cur",el).forEach(function(x){x.classList.remove("cur")})});
  if(i>=0){var el=$("#sub-"+i);if(el){el.classList.add("playing");
    var wb=$$(".word",el)[w];if(wb)wb.classList.add("cur");
-   if(lineChanged&&L.follow)scrollToCur(true)}}
+   if(L.follow&&(lineChanged||force))scrollToCur(true);
+   else pinCheck()}}
  updateBottomBar()}
 /* Programmatic scrolling is flagged for its whole duration (smooth
    animation + settle). It never pauses following: only an explicit
    manual drag of the subtitle window does (see renderSubs). */
-var progScrollUntil=0;
+var progScrollUntil=0,scrollAnim=null;
+function cancelScrollAnim(){if(scrollAnim){cancelAnimationFrame(scrollAnim.raf);scrollAnim=null}}
 function resumeFollow(){if(!L)return;L.follow=true;var fb=$("#followbtn");if(fb)fb.style.display="none"}
-function pauseFollow(){if(!L||!L.follow||!L.playing)return;L.follow=false;
+function pauseFollow(){if(!L||!L.follow)return;L.follow=false;cancelScrollAnim();
  var fb=$("#followbtn");if(fb)fb.style.display="block"}
-function scrollToCur(smooth){if(!L||L.cur<0)return;var el=$("#sub-"+L.cur);if(!el)return;
- var list=$("#sublist");
- if(!list)return; /* never scrollIntoView: that drags the whole page */
- var top=Math.max(0,el.offsetTop-6),dist=Math.abs(list.scrollTop-top);
+/* self-heal: while playing and following, the current line stays pinned
+   to the top of the subtitle window even if layout shifts (notice bar,
+   rotation, browser chrome) move things around */
+function pinCheck(){if(!L||!L.follow||!L.playing||L.mode!=="subs"||L.cur<0||scrollAnim)return;
+ if(Date.now()<progScrollUntil)return;
+ var list=$("#sublist"),el=$("#sub-"+L.cur);if(!list||!el)return;
+ if(Math.abs(list.scrollTop-Math.max(0,el.offsetTop-6))>12)scrollToCur(true)}
+function scrollToCur(smooth){if(!L||L.cur<0||L.mode!=="subs")return;
+ var el=$("#sub-"+L.cur),list=$("#sublist");
+ if(!el||!list)return; /* only the subtitle window scrolls, never the page */
+ cancelScrollAnim();
+ var myL=L,myCur=L.cur;
+ var target=function(){var e=$("#sub-"+myCur);return e?Math.max(0,e.offsetTop-6):list.scrollTop};
+ var start=list.scrollTop,end=target(),dist=Math.abs(end-start);
  var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
- progScrollUntil=Date.now()+(smooth&&!reduce?1200:450);
- if(smooth&&!reduce&&dist<list.clientHeight*1.6){
-  list.scrollTo({top:top,behavior:"smooth"})}
- else list.scrollTop=top;
- /* off-screen lines use estimated heights: re-align once rendered,
-    but only while still following (a manual drag cancels this) */
- var myL=L,myCur=L.cur,fix=function(){if(L!==myL||L.cur!==myCur||!L.follow||L.mode!=="subs"||!list.isConnected)return;
-  var e2=$("#sub-"+L.cur);if(!e2)return;
-  var t2=Math.max(0,e2.offsetTop-6);
-  if(Math.abs(list.scrollTop-t2)>8){progScrollUntil=Date.now()+450;list.scrollTop=t2}};
- requestAnimationFrame(fix);setTimeout(fix,120);setTimeout(fix,700)}
+ /* far jumps (seek across the video) land instantly; the normal
+    next-line advance glides */
+ if(!smooth||reduce||dist<=4||dist>list.clientHeight*1.8){
+  progScrollUntil=Date.now()+450;list.scrollTop=end;
+  var tries=0,fix=function(){if(L!==myL||L.cur!==myCur||!L.follow||L.mode!=="subs"||!list.isConnected)return;
+   var t2=target();
+   if(Math.abs(list.scrollTop-t2)>2){progScrollUntil=Date.now()+450;list.scrollTop=t2}
+   if(++tries<3)setTimeout(fix,tries===1?80:320)};
+  requestAnimationFrame(fix);return}
+ var dur=Math.min(620,Math.max(300,dist*1.6)),t0=performance.now();
+ progScrollUntil=Date.now()+dur+300;
+ var step=function(now){
+  if(L!==myL||L.cur!==myCur||!L.follow||L.mode!=="subs"||!list.isConnected){scrollAnim=null;return}
+  var p=Math.min(1,(now-t0)/dur),ease=1-Math.pow(1-p,3);
+  /* recompute the target each frame: off-screen lines render at their
+     real height as they pass, which shifts the current line's offset */
+  var endNow=target();
+  list.scrollTop=start+(endNow-start)*ease;
+  if(p<1){scrollAnim={raf:requestAnimationFrame(step)}}
+  else{list.scrollTop=endNow;scrollAnim=null;progScrollUntil=Date.now()+260;
+   setTimeout(function(){if(L===myL&&L.cur===myCur&&L.follow&&L.mode==="subs"&&list.isConnected){
+    var t3=target();
+    if(Math.abs(list.scrollTop-t3)>8){progScrollUntil=Date.now()+450;list.scrollTop=t3}}},200)}};
+ scrollAnim={raf:requestAnimationFrame(step)}}
+/* rotation / browser-chrome resize: re-pin instantly, no page scroll */
+var pinResizeT=null;
+window.addEventListener("resize",function(){if(!L||!L.follow||L.mode!=="subs")return;
+ clearTimeout(pinResizeT);pinResizeT=setTimeout(function(){
+  if(L&&L.follow&&L.mode==="subs")scrollToCur(false)},120)});
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
  var r=$("#pretry");if(r)r.onclick=function(){if(!L)return;
@@ -940,20 +965,29 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
   if(art&&!e.target.closest(".detail")){var i3=+art.dataset.line;L.sel=i3;resumeFollow();
    if(L.lines[i3].start!=null)seekTo(L.lines[i3].start,true);markSel()}});
  if(L.sel>=0)bindDetail(L.sel);
- /* Only an explicit manual drag pauses following. Programmatic
-    scrolling fires no touch/wheel events, and taps / tiny jitter
-    (<28px) never count, so auto-follow cannot be switched off by
-    the carousel itself. */
+ /* Only an explicit manual drag pauses following (play / seek / jump /
+    the follow button resume it). Programmatic scrolling fires no
+    touch/wheel events, and taps / tiny jitter never count, so
+    auto-follow cannot be switched off by the carousel itself. */
  var dragY=null,dragged=false;
+ function grabStart(y){dragY=y;dragged=false;cancelScrollAnim();
+  progScrollUntil=Date.now()+700}
+ function grabMove(y){if(dragY==null||dragged)return;
+  if(Math.abs(y-dragY)>20){dragged=true;pauseFollow()}}
  list.addEventListener("touchstart",function(e){
-  dragY=e.touches[0].clientY;dragged=false},{passive:true});
+  grabStart(e.touches[0].clientY)},{passive:true});
  list.addEventListener("touchmove",function(e){
-  if(dragY==null||dragged)return;
-  if(Math.abs(e.touches[0].clientY-dragY)>28){dragged=true;pauseFollow()}},{passive:true});
+  grabMove(e.touches[0].clientY)},{passive:true});
  ["touchend","touchcancel"].forEach(function(ev){
   list.addEventListener(ev,function(){dragY=null},{passive:true})});
+ list.addEventListener("pointerdown",function(e){
+  if(e.pointerType!=="touch")grabStart(e.clientY)});
+ list.addEventListener("pointermove",function(e){
+  if(e.pointerType!=="touch"&&e.buttons)grabMove(e.clientY)});
+ ["pointerup","pointercancel"].forEach(function(ev){
+  list.addEventListener(ev,function(){dragY=null})});
  list.addEventListener("wheel",function(e){
-  if(Math.abs(e.deltaY)>24)pauseFollow()},{passive:true});
+  if(Math.abs(e.deltaY)>2)pauseFollow()},{passive:true});
 }
 function renderSubsKeep(){var old=$("#sublist"),st=old?old.scrollTop:0;
  renderSubs();
@@ -1134,7 +1168,7 @@ function renderChat(){var body=$("#modebody");
  function send(text){text=(text||"").trim();if(!text)return;
   L.chat.push({role:"me",text:text});L.chat.push({role:"tutor",text:chatAnswer(text)});
   lsSet("chat."+L.it.id,L.chat.slice(-60));renderChat();
-  var mb=$("#modebody");if(mb)mb.scrollTop=mb.scrollHeight}
+  var mb=$("#modebody .panel")||$("#modebody");if(mb)mb.scrollTop=mb.scrollHeight}
  $("#chatsend").onclick=function(){send($("#chatq").value)};
  $("#chatq").onkeydown=function(e){if(e.key==="Enter")send(this.value)};
  $$("[data-quick]",body).forEach(function(b){b.onclick=function(){send(b.dataset.quick)}});
