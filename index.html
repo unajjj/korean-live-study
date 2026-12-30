@@ -63,6 +63,18 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .leftcol{flex:none;min-width:0}
 .playerbox{position:relative;width:min(100%,calc((100dvh - 400px)*16/9));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
 .playerbox iframe,.playerbox video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.playerbox iframe{z-index:1}
+/* transparent shields over the YouTube embed chrome: the main shield
+   covers the title bar, avatar, share/watch-later buttons, poster and
+   centre play button, and toggles playback in-page on tap; the logo
+   shield covers the bottom-right "Watch on YouTube" logo. The bottom
+   control strip (play, volume, progress, settings, fullscreen) stays
+   exposed and clickable. Combined with the iframe sandbox (no popups,
+   no top-navigation) nothing in the video area can leave the page. */
+.ytshield{position:absolute;z-index:3;background:transparent;border:0;padding:0;margin:0;min-height:0;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.ytshield:active{opacity:1}
+.ytshield-main{left:0;right:0;top:0;bottom:54px}
+.ytshield-logo{right:0;bottom:0;width:clamp(86px,26%,116px);height:54px}
 .noplayer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#e9f3f0,#fff);padding:24px;text-align:center}
 .notice{border-radius:20px;padding:12px 14px;margin:8px 0 2px;line-height:1.6;font-size:14px;max-height:24dvh;overflow-y:auto;overscroll-behavior:contain}
 .notice.warn{background:#fff4e0;color:#7a5200}
@@ -130,7 +142,7 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .empty{text-align:center;color:var(--dim);padding:48px 16px;line-height:1.7}
 @media(max-width:640px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr;gap:12px}.card .ct{font-size:14px}h1{font-size:30px}.word .ko{font-size:18px}}
 @media(max-width:420px){.grid{grid-template-columns:1fr}}
-@media(orientation:landscape) and (min-width:700px){
+@media(orientation:landscape) and (min-width:700px),(min-width:1024px){
  .livewrap{max-width:1440px}
  .split{display:grid;grid-template-columns:minmax(0,50%) minmax(0,1fr);column-gap:22px;align-items:stretch}
  .leftcol{overflow-y:auto;overscroll-behavior:contain;min-height:0}
@@ -486,10 +498,14 @@ function renderVocab(){
 }
 /* ===== live / study: official YouTube IFrame API =====
    youtube-nocookie embed, playsinline/enablejsapi/controls, real
-   origin only on https, no cover/tap layer over the iframe, no
-   external navigation in the playback path. Subtitle time comes
-   ONLY from getCurrentTime() while PLAYING (or <video> currentTime
-   for direct links): pause/buffering/no-connection freeze subs. */
+   origin only on https. The iframe is sandboxed WITHOUT popups or
+   top-navigation, and transparent shields cover its title bar,
+   poster and logo (see .ytshield), so tapping the video only
+   toggles in-page playback — on iPad, desktop and phone alike —
+   and nothing in the video area can navigate away to YouTube.
+   Subtitle time comes ONLY from getCurrentTime() while PLAYING
+   (or <video> currentTime for direct links): pause/buffering/
+   no-connection freeze subs. */
 var L=null; /* current live state */
 function pageEnv(){try{var p=window.location.protocol;
  if(p==="https:")return{https:true,preview:false,origin:window.location.origin,label:"正式 HTTPS"};
@@ -731,12 +747,18 @@ function replayLine(i,rate){if(!L||!L.lines[i])return;var ln=L.lines[i];
 function mountPlayer(startSec){
  var box=$("#playerbox"),it=L.it;
  if(it.yt){
-  var params=new URLSearchParams({playsinline:"1",enablejsapi:"1",controls:"1",rel:"0",fs:"1",iv_load_policy:"3"});
+  var params=new URLSearchParams({playsinline:"1",enablejsapi:"1",controls:"1",rel:"0",fs:"1",iv_load_policy:"3",modestbranding:"1"});
   if(startSec>0)params.set("start",String(Math.floor(startSec)));
   if(L.env.origin)params.set("origin",L.env.origin);
   var iframe=document.createElement("iframe");
   iframe.title=it.title+" 视频";
-  iframe.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share");
+  /* sandbox set before src: scripts + same-origin keep the player
+     and its postMessage API working (the embed is cross-origin, so
+     it cannot strip its own sandbox); deliberately NO allow-popups,
+     NO allow-popups-to-escape-sandbox and NO allow-top-navigation,
+     so the embed's title/logo links cannot open YouTube. */
+  iframe.setAttribute("sandbox","allow-scripts allow-same-origin allow-presentation");
+  iframe.setAttribute("allow","accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen");
   iframe.allowFullscreen=true;
   iframe.referrerPolicy="strict-origin-when-cross-origin";
   var myL=L;
@@ -748,6 +770,22 @@ function mountPlayer(startSec){
   iframe.onload=function(){if(L===myL)bridgeListen()};
   iframe.src="https://www.youtube-nocookie.com/embed/"+it.yt+"?"+params.toString();
   box.appendChild(iframe);
+  /* shields sit above the embed chrome: main covers title/poster/
+     centre, logo covers bottom-right; the bottom control strip
+     between them stays reachable. Tapping either shield toggles
+     playback in-page via the same path as the bottom play button. */
+  var shield=document.createElement("button");
+  shield.type="button";shield.className="ytshield ytshield-main";
+  shield.setAttribute("aria-label","播放或暂停视频");
+  shield.onclick=function(){if(L===myL)togglePlay()};
+  shield.oncontextmenu=function(e){e.preventDefault()};
+  box.appendChild(shield);
+  var logoShield=document.createElement("button");
+  logoShield.type="button";logoShield.className="ytshield ytshield-logo";
+  logoShield.setAttribute("aria-hidden","true");logoShield.tabIndex=-1;
+  logoShield.onclick=function(){if(L===myL)togglePlay()};
+  logoShield.oncontextmenu=function(e){e.preventDefault()};
+  box.appendChild(logoShield);
   /* bridge handshake: keep asking until the embed answers */
   var tries=0;bridgeListen();
   L.handshake=setInterval(function(){if(L!==myL||L.bridgeReady||++tries>60){
@@ -871,7 +909,7 @@ function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
 function clearNotice(){var n=$("#pnotice");if(n)n.innerHTML=""}
 function showPendingNotice(){if(!L||L.ready)return;
  if(L.env.preview)showNotice("warn","预览沙盒里 YouTube 播放器还没连上（这里可能限制第三方 iframe）。字幕位置保留在 "+fmt(L.t)+"，不会自己走，可以点字幕先学；部署成正式 HTTPS 网站后，视频就在页面里播。");
- else showNotice("warn","播放器还没连上，脚本和直连通道都还在重试。也可以点视频中间 YouTube 自己的播放键直接播；字幕位置保留在 "+fmt(L.t)+"，不会自己走。")}
+ else showNotice("warn","播放器还没连上，脚本和直连通道都还在重试。点视频画面或底部播放键，连接上就直接在页面里播；字幕位置保留在 "+fmt(L.t)+"，不会自己走。")}
 function showApiFailNotice(){if(!L||L.ready)return;
  showNotice("warn",(L.env.preview?"预览沙盒限制了 YouTube 播放器，":"播放器脚本和直连通道都没连上，")
   +"页面内播放暂时连不上。字幕可以点着学，位置保留在 "+fmt(L.t)+"。点重新加载播放器再试，或换个网络。")}
