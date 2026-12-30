@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://www.youtube.com">
+<script async src="https://www.youtube.com/iframe_api"></script>
 <title>韩语直播学习</title>
 <style>
 :root{color-scheme:light;--bg:#f6f6f3;--surface:#fff;--surface2:#efefea;--text:#161616;--dim:#74746e;--border:rgba(22,22,22,.09);--accent:#161616;--accent2:#0e7c6b;--coral:#d95336;--gold:#a97a12;--hot:#e4572e}
@@ -492,22 +495,103 @@ function pageEnv(){try{var p=window.location.protocol;
  if(p==="https:")return{https:true,preview:false,origin:window.location.origin,label:"正式 HTTPS"};
  if(p==="http:")return{https:false,preview:false,origin:null,label:"HTTP（本地预览）"};
  return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}catch(e){return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}}
-var ytApiPromise=null;
-function loadYtApi(){if(window.YT&&window.YT.Player)return Promise.resolve(window.YT);
+/* iframe_api loader: preloaded at boot, retries across official
+   sources (www.youtube.com, then youtube-nocookie.com, then www
+   again). A slow/blocked script must never be reported as "script
+   failed" while the embed itself is fine: readiness is also polled
+   (YT.Player may appear even if the ready callback was missed), and
+   playback does not depend on this script at all — see bridge below. */
+var ytApiPromise=null,ytApiState="idle"; /* idle|loading|ready|failed */
+var YT_API_SOURCES=["https://www.youtube.com/iframe_api",
+ "https://www.youtube-nocookie.com/iframe_api",
+ "https://www.youtube.com/iframe_api"];
+function ytApiReady(){return !!(window.YT&&window.YT.Player)}
+function loadYtApi(){if(ytApiReady()){ytApiState="ready";return Promise.resolve(window.YT)}
  if(ytApiPromise)return ytApiPromise;
- ytApiPromise=new Promise(function(res,rej){var done=false;
-  var timer=setTimeout(function(){if(!done){done=true;ytApiPromise=null;rej(new Error("iframe_api timeout"))}},12000);
+ ytApiState="loading";
+ ytApiPromise=new Promise(function(res,rej){
+  var settled=false,attempt=0;
+  var poll=setInterval(function(){ok()},300);
+  function ok(){if(settled)return true;if(!ytApiReady())return false;
+   settled=true;ytApiState="ready";clearInterval(poll);res(window.YT);return true}
+  function fail(){if(settled)return;settled=true;clearInterval(poll);
+   ytApiState="failed";ytApiPromise=null;rej(new Error("iframe_api: all sources failed"))}
   var prev=window.onYouTubeIframeAPIReady;
-  window.onYouTubeIframeAPIReady=function(){if(prev)try{prev()}catch(e){}
-   if(done)return;done=true;clearTimeout(timer);
-   if(window.YT&&window.YT.Player)res(window.YT);else{ytApiPromise=null;rej(new Error("iframe_api missing YT.Player"))}};
-  var s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";s.async=true;
-  s.onerror=function(){if(!done){done=true;clearTimeout(timer);ytApiPromise=null;rej(new Error("iframe_api load failed"))}};
-  document.head.appendChild(s)});
+  window.onYouTubeIframeAPIReady=function(){if(prev)try{prev()}catch(e){}ok()};
+  if(window.YT&&window.YT.ready)try{window.YT.ready(function(){ok()})}catch(e){}
+  function tryNext(){if(settled||ok())return;
+   if(attempt>=YT_API_SOURCES.length){
+    setTimeout(function(){if(!ok())fail()},6000);return}
+   var src=YT_API_SOURCES[attempt++];
+   if(attempt===1&&!window.YT&&document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){
+    setTimeout(tryNext,8000);return} /* head preload in flight; poll catches it */
+   var sc=document.createElement("script");sc.src=src;sc.async=true;
+   var advanced=false;
+   function advance(){if(advanced||settled)return;advanced=true;tryNext()}
+   sc.onerror=advance;
+   sc.onload=function(){if(ok())return;
+    if(window.YT&&window.YT.ready)try{window.YT.ready(function(){ok()})}catch(e){}
+    setTimeout(advance,5000)};
+   document.head.appendChild(sc);
+   setTimeout(advance,9000)} /* per-source timeout -> next source */
+  tryNext()});
  return ytApiPromise}
+/* Direct postMessage bridge to the embed — the same channel
+   YT.Player itself uses. If the iframe_api script is slow or
+   blocked, this still gives real in-page play/pause/seek and the
+   player's real currentTime via infoDelivery. No fake clock:
+   subtitle time only ever comes from getCurrentTime() (YT.Player)
+   or infoDelivery.currentTime (bridge). */
+var YT_EMBED_ORIGINS=["https://www.youtube-nocookie.com","https://www.youtube.com"];
+function bridgePost(payload){if(!L||!L.iframe||!L.iframe.contentWindow)return false;
+ var msg=JSON.stringify(payload),sent=false;
+ YT_EMBED_ORIGINS.forEach(function(o){
+  try{L.iframe.contentWindow.postMessage(msg,o);sent=true}catch(e){}});
+ return sent}
+function bridgeListen(){bridgePost({event:"listening",id:L.bridgeId,channel:"widget"})}
+function bridgeSend(cmd,args){return bridgePost({event:"command",func:cmd,args:args||[]})}
+function playerConnected(){return !!(L&&(L.ytReady||L.bridgeReady))}
+function playerCmd(cmd,args){if(!L)return false;
+ if(L.player&&L.ytReady){try{L.player[cmd].apply(L.player,args||[]);return true}catch(e){}}
+ if(L.bridgeReady)return bridgeSend(cmd,args);
+ return false}
+function onPlayerReady(){if(!L)return;var first=!L.ready;L.ready=true;
+ if(L.bridgeReady&&L.handshake){clearInterval(L.handshake);L.handshake=null}
+ if(L.readyTimer){clearTimeout(L.readyTimer);L.readyTimer=null}
+ playerCmd("setPlaybackRate",[L.rate]);
+ if(first){if(!L.error)clearNotice();
+  if(L.pendingSeek!=null)playerCmd("seekTo",[L.pendingSeek,true]);
+  if(L.pendingPlay)playerCmd("playVideo",[]);
+  L.pendingSeek=null;L.pendingPlay=false}
+ updateBottomBar()}
+function onBridgeMessage(myL,e){if(L!==myL)return;
+ if(YT_EMBED_ORIGINS.indexOf(e.origin)<0)return;
+ var d=e.data;
+ if(typeof d==="string"){try{d=JSON.parse(d)}catch(err){return}}
+ if(!d||typeof d!=="object")return;
+ if(d.id!=null&&String(d.id)!==String(myL.bridgeId))return;
+ if(d.event==="onReady"){L.bridgeReady=true;onPlayerReady()}
+ else if(d.event==="onStateChange"){L.bridgeReady=true;onPlayerReady();
+  if(typeof d.info==="number")onYtState(d.info)}
+ else if(d.event==="onError"){L.error=(d.info&&d.info.code!=null)?d.info.code:d.info;
+  showErrorNotice()}
+ else if(d.event==="infoDelivery"&&d.info){L.bridgeReady=true;
+  if(typeof d.info.currentTime==="number")L.bridgeTime=d.info.currentTime;
+  if(typeof d.info.duration==="number"&&d.info.duration>0)L.bridgeDur=d.info.duration;
+  onPlayerReady();
+  var st=d.info.playerState;
+  if(typeof st==="number"&&st!==L.state)onYtState(st);
+  else if(L.playing&&L.bridgeTime!=null){L.t=L.bridgeTime;
+   syncSubs(L.t,false);updateBottomBar()}}}
+function teardownConnection(){if(!L)return;
+ if(L.onMsg){window.removeEventListener("message",L.onMsg);L.onMsg=null}
+ if(L.handshake){clearInterval(L.handshake);L.handshake=null}
+ if(L.readyTimer){clearTimeout(L.readyTimer);L.readyTimer=null}
+ if(L.player){try{L.player.destroy()}catch(e){}L.player=null}
+ L.ytReady=false;L.bridgeReady=false;L.ready=false;L.iframe=null;
+ L.bridgeTime=null;L.bridgeDur=0}
 function destroyPlayer(){if(L){if(L.poll)clearInterval(L.poll);
- if(L.player){try{L.player.destroy()}catch(e){}}
- L=null}}
+ teardownConnection();L=null}}
 function lineEnd(lines,i){var ln=lines[i],start=ln.start||0;
  var spoken=1.2+hangulCount(ln.ko)*0.34;
  if(ln.end&&ln.end>start)return ln.end;
@@ -530,7 +614,7 @@ async function renderLive(id){
  destroyPlayer();
  lsSet("lastPlayed",{id:id,at:Date.now()});
  var startSec=lsGet("progress",{})[id]||0;
- L={it:it,lines:[],mode:"subs",player:null,ready:false,state:-1,error:null,api:false,apiFail:false,
+ L={it:it,lines:[],mode:"subs",player:null,ready:false,ytReady:false,bridgeReady:false,iframe:null,bridgeId:null,bridgeTime:null,bridgeDur:0,onMsg:null,handshake:null,readyTimer:null,state:-1,error:null,api:false,apiFail:false,
     playing:false,t:startSec,cur:-1,curWord:-1,rate:1,follow:true,loop:false,sel:-1,
     replayEnd:null,pendingSeek:null,pendingPlay:false,env:pageEnv(),showZh:true,showRom:true,
     poll:null,progAt:0,dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
@@ -585,14 +669,15 @@ function bottomBarHTML(){
  +'<span class="rateseg" role="group" aria-label="播放语速"><button data-rate="1" class="on">1×</button><button data-rate="0.75">0.75×</button></span>'
  +'</div><p id="b-loopmsg" class="ko" style="display:none;text-align:center;font-size:12px;color:var(--accent2);margin:4px 0 0"></p>'
  +'</div></div>'}
-function durEst(){if(L&&L.player&&L.ready){try{var d=L.player.getDuration();if(d>0)return d}catch(e){}}
+function durEst(){if(L&&L.player&&L.ytReady){try{var d=L.player.getDuration();if(d>0)return d}catch(e){}}
+ if(L&&L.bridgeDur>0)return L.bridgeDur;
  if(L&&L.lines.length)return lineEnd(L.lines,L.lines.length-1);
  return (L&&L.it.dur)||0}
 function updateBottomBar(){if(!L)return;var d=durEst();
  var cur=$("#bt-cur"),dur=$("#bt-dur"),fill=$("#b-fill"),play=$("#b-play");
  if(cur)cur.textContent=fmt(L.t);if(dur)dur.textContent=d?fmt(d):"--:--";
  if(fill)fill.style.width=(d?Math.min(100,L.t/d*100):0)+"%";
- if(play){var ps=L.playing?"pause":"play";if(play.dataset.icon!==ps){play.dataset.icon=ps;play.innerHTML=icon(ps)}}
+ if(play){var ps=(L.playing||L.pendingPlay)?"pause":"play";if(play.dataset.icon!==ps){play.dataset.icon=ps;play.innerHTML=icon(ps)}}
  $$(".rateseg [data-rate]").forEach(function(b){b.classList.toggle("on",+b.dataset.rate===L.rate)});
  var loop=$("#b-loop");if(loop){loop.classList.toggle("on",L.loop);loop.setAttribute("aria-pressed",L.loop)}
  var msg=$("#b-loopmsg");if(msg){var show=L.loop&&L.cur>=0&&L.lines[L.cur];
@@ -611,23 +696,31 @@ function bindBottomBar(){
  $("#b-seek").onclick=function(e){var r=this.getBoundingClientRect(),d=durEst();
   if(d){resumeFollow();seekTo(Math.max(0,(e.clientX-r.left)/r.width*d),L.playing)}};
 }
-function setRate(r){L.rate=r;if(L.player&&L.ready){try{L.player.setPlaybackRate(r)}catch(e){}}
+function setRate(r){L.rate=r;playerCmd("setPlaybackRate",[r]);
  var v=$("#directvideo");if(v)v.playbackRate=r;updateBottomBar();
  if(L.mode==="subs")$$(".ratebtn[data-replay]").forEach(function(b){b.classList.toggle("on",+b.dataset.replay===r)})}
 function realTime(){if(!L)return null;
- if(L.player&&L.ready){try{return L.player.getCurrentTime()}catch(e){return null}}
+ if(L.player&&L.ytReady){try{var t=L.player.getCurrentTime();
+  if(typeof t==="number"&&!isNaN(t))return t}catch(e){}}
+ if(L.bridgeReady&&L.bridgeTime!=null)return L.bridgeTime;
  var v=$("#directvideo");if(v&&!isNaN(v.currentTime))return v.currentTime;
  return null}
 function seekTo(sec,play){if(!L)return;sec=Math.max(0,sec);L.replayEnd=null;resumeFollow();
- if(L.player&&L.ready){try{L.player.seekTo(sec,true);if(play)L.player.playVideo()}catch(e){}}
- else if(L.it.yt){L.pendingSeek=sec;L.pendingPlay=!!play;showPendingNotice()}
+ if(playerConnected()){playerCmd("seekTo",[sec,true]);if(play)playerCmd("playVideo",[])}
+ else if(L.it.yt){L.pendingSeek=sec;L.pendingPlay=!!play;
+  bridgeListen();bridgeSend("seekTo",[sec,true]);if(play)bridgeSend("playVideo",[])}
  var v=$("#directvideo");if(v){v.currentTime=sec;if(play)v.play()}
  L.t=sec;syncSubs(sec,true);updateBottomBar();saveProgress(true)}
 function seekBy(d){var t=realTime();seekTo((t==null?L.t:t)+d,L.playing)}
 function togglePlay(){if(!L)return;
- if(L.player&&L.ready){try{if(L.playing)L.player.pauseVideo();else L.player.playVideo()}catch(e){}return}
+ if(playerConnected()){playerCmd(L.playing?"pauseVideo":"playVideo",[]);return}
  var v=$("#directvideo");if(v){if(v.paused)v.play();else v.pause();return}
- if(L.it.yt)showPendingNotice()}
+ if(L.it.yt){/* not connected yet: queue the tap, it plays the moment
+   either channel connects; tap again to cancel */
+  L.pendingPlay=!L.pendingPlay;
+  if(L.pendingPlay){if(L.pendingSeek==null)L.pendingSeek=L.t;
+   bridgeListen();bridgeSend("playVideo",[])}
+  updateBottomBar()}}
 function jumpLine(dir){if(!L||!L.lines.length)return;
  var i=Math.min(L.lines.length-1,Math.max(0,(L.cur<0?0:L.cur)+dir));
  L.sel=i;seekTo(L.lines[i].start||0,true);L.follow=true;$("#followbtn").style.display="none"}
@@ -645,22 +738,34 @@ function mountPlayer(startSec){
   iframe.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share");
   iframe.allowFullscreen=true;
   iframe.referrerPolicy="strict-origin-when-cross-origin";
+  var myL=L;
+  L.iframe=iframe;
+  L.bridgeId="yt-"+Date.now()+"-"+Math.floor(Math.random()*1e9);
+  iframe.id=L.bridgeId;
+  L.onMsg=function(e){onBridgeMessage(myL,e)};
+  window.addEventListener("message",L.onMsg);
+  iframe.onload=function(){if(L===myL)bridgeListen()};
   iframe.src="https://www.youtube-nocookie.com/embed/"+it.yt+"?"+params.toString();
   box.appendChild(iframe);
-  var myL=L;
+  /* bridge handshake: keep asking until the embed answers */
+  var tries=0;bridgeListen();
+  L.handshake=setInterval(function(){if(L!==myL||L.bridgeReady||++tries>60){
+    clearInterval(myL.handshake);if(L===myL)L.handshake=null;return}
+   bridgeListen()},600);
   loadYtApi().then(function(YT){if(L!==myL)return;L.api=true;
-   L.player=new YT.Player(iframe,{host:"https://www.youtube-nocookie.com",events:{
-    onReady:function(e){if(L!==myL)return;L.ready=true;L.player=e.target;
-     try{e.target.setPlaybackRate(L.rate)}catch(err){}
-     if(L.pendingSeek!=null){try{e.target.seekTo(L.pendingSeek,true);if(L.pendingPlay)e.target.playVideo()}catch(err){}
-      L.pendingSeek=null;L.pendingPlay=false}
-     clearNotice();updateBottomBar()},
+   try{L.player=new YT.Player(iframe,{host:"https://www.youtube-nocookie.com",events:{
+    onReady:function(e){if(L!==myL)return;L.player=e.target;L.ytReady=true;onPlayerReady()},
     onStateChange:function(e){if(L!==myL)return;onYtState(e.data)},
     onError:function(e){if(L!==myL)return;L.error=e.data;showErrorNotice();}
-   }});
-  }).catch(function(){if(L!==myL)return;L.apiFail=true;showApiFailNotice();});
-  /* if API never connects in preview, say so explicitly */
-  setTimeout(function(){if(L===myL&&!L.ready&&!L.error)showPendingNotice()},9000);
+   }})}catch(err){/* bridge still covers playback */}
+  }).catch(function(){if(L!==myL)return;L.apiFail=true;
+   /* script failed on every source, but the bridge may still be
+      connected/connecting — only report failure if neither works */
+   setTimeout(function(){if(L===myL&&!L.ready&&!L.error)showApiFailNotice()},4000)});
+  /* neither channel connected after a generous wait: say so plainly,
+     without blaming the script specifically */
+  L.readyTimer=setTimeout(function(){
+   if(L===myL&&!L.ready&&!L.error)showPendingNotice()},15000);
  }else if(it.direct){
   box.innerHTML='<video id="directvideo" src="'+esc(it.direct)+'" playsinline controls preload="metadata" aria-label="'+esc(it.title)+' 视频"></video>';
   var v=$("#directvideo");
@@ -674,7 +779,7 @@ function mountPlayer(startSec){
  }
  
 }
-function onYtState(s){L.state=s;
+function onYtState(s){if(!L||L.state===s)return;L.state=s;
  if(s===1){L.playing=true;clearNotice();resumeFollow();startPoll();
   var t0=realTime();if(t0!=null){L.t=t0;syncSubs(t0,true)}if(L.mode==="subs")scrollToCur(true)}
  else{L.playing=false;if(L.poll){clearInterval(L.poll);L.poll=null}
@@ -685,7 +790,7 @@ function startPoll(){if(L.poll)clearInterval(L.poll);
   var t=realTime();if(t==null)return;L.t=t;
   if(L.replayEnd!=null&&t>=L.replayEnd){L.replayEnd=null;
    if(L.loop&&L.cur>=0){seekTo(L.lines[L.cur].start||0,true);L.replayEnd=lineEnd(L.lines,L.cur)}
-   else if(L.player){try{L.player.pauseVideo()}catch(e){}}}
+   else playerCmd("pauseVideo",[])}
   else if(L.loop&&L.cur>=0&&t>=lineEnd(L.lines,L.cur)){
    seekTo(L.lines[L.cur].start||0,true)}
   syncSubs(t,false);updateBottomBar();saveProgress(false)},250)}
@@ -734,20 +839,20 @@ function scrollToCur(smooth){if(!L||L.cur<0)return;var el=$("#sub-"+L.cur);if(!e
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
  var r=$("#pretry");if(r)r.onclick=function(){if(!L)return;
-  if(L.player){try{L.player.destroy()}catch(e){}L.player=null}
-  L.ready=false;L.error=null;L.apiFail=false;L.state=-1;L.playing=false;
+  teardownConnection();
+  L.error=null;L.apiFail=false;L.state=-1;L.playing=false;
+  L.pendingSeek=L.t;L.pendingPlay=false;
   var box=$("#playerbox");if(box)box.innerHTML="";clearNotice();mountPlayer(L.t);updateBottomBar()}}
 function clearNotice(){var n=$("#pnotice");if(n)n.innerHTML=""}
-function extLink(){return L.it.yt?' <a href="https://www.youtube.com/watch?v='+esc(L.it.yt)+'" target="_blank" rel="noopener">在 YouTube 打开这一条 ↗</a>':""}
 function showPendingNotice(){if(!L||L.ready)return;
- if(L.env.preview)showNotice("warn","预览沙盒里 YouTube 播放器还没连上（这里可能限制第三方 iframe）。字幕位置保留在 "+fmt(L.t)+"，不会自己走，可以点字幕先学；部署成正式 HTTPS 网站后，视频就在页面里播。"+extLink());
- else showNotice("warn","视频播放器还没连上：点视频中间 YouTube 自己的播放键试试，或换个网络。字幕位置保留在 "+fmt(L.t)+"，不会自己走。"+extLink())}
+ if(L.env.preview)showNotice("warn","预览沙盒里 YouTube 播放器还没连上（这里可能限制第三方 iframe）。字幕位置保留在 "+fmt(L.t)+"，不会自己走，可以点字幕先学；部署成正式 HTTPS 网站后，视频就在页面里播。");
+ else showNotice("warn","播放器还没连上，脚本和直连通道都还在重试。也可以点视频中间 YouTube 自己的播放键直接播；字幕位置保留在 "+fmt(L.t)+"，不会自己走。")}
 function showApiFailNotice(){if(!L||L.ready)return;
- showNotice("warn",(L.env.preview?"预览沙盒限制了 YouTube 播放器脚本，":"YouTube 播放器脚本没加载出来，")
-  +"页面内播放暂时连不上。字幕可以点着学，位置保留在 "+fmt(L.t)+"。"+extLink())}
+ showNotice("warn",(L.env.preview?"预览沙盒限制了 YouTube 播放器，":"播放器脚本和直连通道都没连上，")
+  +"页面内播放暂时连不上。字幕可以点着学，位置保留在 "+fmt(L.t)+"。点重新加载播放器再试，或换个网络。")}
 function showErrorNotice(){var code=L.error;
  var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密",101:"这个视频禁止在其他网站内嵌播放",150:"这个视频禁止在其他网站内嵌播放",153:"播放器配置被平台拒绝"}[code]||"播放器报错";
- showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。"+extLink())}
+ showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。")}
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
  $$("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
@@ -1035,7 +1140,8 @@ function renderChat(){var body=$("#modebody");
  $$("[data-quick]",body).forEach(function(b){b.onclick=function(){send(b.dataset.quick)}});
 }
 /* ===== boot ===== */
-(function(){var h=window.location.hash||"";
+(function(){try{loadYtApi().catch(function(){})}catch(e){}
+ var h=window.location.hash||"";
  var m=h.match(/#\/live\/(.+)/);
  if(m)go({type:"live",id:isNaN(+m[1])?decodeURIComponent(m[1]):+m[1]});
  else if(h.indexOf("#/search")===0)go({type:"search"});
