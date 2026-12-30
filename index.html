@@ -228,6 +228,14 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 .ratebtn .ic{width:11px;height:11px}
 .searchbar .ic{width:18px;height:18px;color:var(--dim)}
 @media(max-width:640px){.modebar .pill{font-size:13px}}
+select.field{appearance:auto;font:inherit}
+.importrow{display:flex;gap:10px;align-items:flex-start;background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin:8px 0;line-height:1.6;font-size:14px}
+.importrow .st{flex:none;font-weight:800;border-radius:999px;padding:2px 10px;font-size:12px;background:#e9f3f0;color:#0b5a4e}
+.importrow.fail .st{background:#fde8e8;color:#9b2226}
+.importrow.skip .st{background:#eee;color:#666}
+.importrow.working .st{background:#fff4e0;color:#7a5200}
+.importrow .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.subchips{padding-left:14px;border-left:3px solid var(--border);margin-left:6px}
 @media(prefers-reduced-motion:reduce){button{transition:none}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -295,7 +303,7 @@ function romanize(word){var out="",pf="",pj=0;for(var i=0;i<word.length;i++){var
  out+=init+(JUNG[jung]||"");pf=JONG[jong]||"";pj=jong}
  return out+pf}
 function hangulCount(s){var n=0;for(var i=0;i<s.length;i++){var c=s[i];if(c>="가"&&c<="힣")n++}return n}
-/* ===== local storage (vocab / practice / progress / glossary) ===== */
+/* ===== local storage (vocab / practice / progress) ===== */
 function lsGet(k,d){try{var v=localStorage.getItem("krlive."+k);return v?JSON.parse(v):d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem("krlive."+k,JSON.stringify(v))}catch(e){}}
 /* ===== catalog ===== */
@@ -317,15 +325,15 @@ function loadShard(id){var k=Math.floor((id-1)/24);
  })().catch(function(e){delete shardPromises[k];throw new Error(e.message||"字幕解压失败")});
  return shardPromises[k]}
 function practiceList(){return lsGet("practice",[])}
-function allItems(){return CAT.concat(practiceList().map(function(p){return{id:p.id,title:p.title,members:"我的练习",date:p.date||"",yt:p.yt||"",direct:p.direct||"",lineCount:(p.lines||[]).length,dur:p.dur||0,cat:"practice",note:p.note||""}}))}
+function allItems(){return CAT.concat(practiceList().map(function(p){return{id:p.id,title:p.title,members:p.members||p.member||p.column||"我的练习",member:p.member||"",column:p.column||"",date:p.date||"",yt:p.yt||"",direct:p.direct||"",lineCount:(p.lines||[]).length,dur:p.dur||0,cat:p.cat||"practice",note:p.note||"",subStatus:p.subStatus||"",subError:p.subError||""}}))}
 function findItem(id){var all=allItems();for(var i=0;i<all.length;i++)if(String(all[i].id)===String(id))return all[i];return null}
 function thumbHTML(it,cls){if(it.yt)return '<img class="'+(cls||"")+'" src="https://i.ytimg.com/vi/'+esc(it.yt)+'/hqdefault.jpg" alt="'+esc(it.title)+' 封面" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'https://i.ytimg.com/vi/'+esc(it.yt)+'/mqdefault.jpg\'">';
  return '<div class="'+(cls||"")+'" style="aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#e9f3f0,#fff)"><span class="ko" style="font-weight:800;color:var(--accent2)">라이브 한국어 연습</span></div>'}
-function catLabel(c){return{live:"Weverse 直播",eno:"EN-O'CLOCK",podcast:"播客",example:"示例课",practice:"我的练习"}[c]||c}
+function catLabel(c,it){if(c==="custom")return (it&&it.column)||"我的专栏";return{live:"直播",eno:"EN-O'CLOCK",podcast:"播客",example:"示例课",practice:"我的练习"}[c]||c}
 /* ===== views: home / search / vocab ===== */
-var MEMBERS=["全部","朴成训","梁祯元","朴综星","沈载伦","金善禹","西村力","全员","EN-O'CLOCK","播客"];
+var MEMBERS=["梁祯元","朴综星","沈载伦","朴成训","金善禹","西村力"];
 var view={type:"home"};
-var homeState={member:"全部",q:"",shown:60};
+var homeState={cat:"all",member:"全部",q:"",shown:60};
 function navHTML(active){
  return '<nav class="glassnav" aria-label="主导航"><div class="inner">'
  +'<button data-nav="home" class="'+(active==="home"?"on":"")+'">直播库</button>'
@@ -341,17 +349,22 @@ function go(v){destroyPlayer();view=v;try{history.replaceState(null,"","#/"+(v.t
 function counts(){var c={live:0,eno:0,podcast:0,lines:0};CAT.forEach(function(x){if(c[x.cat]!=null&&(x.cat!=="live"||x.lineCount>0))c[x.cat]++;c.lines+=x.lineCount});return c}
 function filteredHome(){var q=homeState.q.trim().toLowerCase();
  var list=allItems().filter(function(it){
-  if(homeState.member==="EN-O'CLOCK"&&it.cat!=="eno")return false;
-  if(homeState.member==="播客"&&it.cat!=="podcast")return false;
-  if(["全部","EN-O'CLOCK","播客"].indexOf(homeState.member)<0&&it.members.indexOf(homeState.member)<0)return false;
-  if(q&&(it.title+" "+it.members+" "+it.date).toLowerCase().indexOf(q)<0)return false;
+  if(homeState.cat==="live"&&it.cat!=="live")return false;
+  if(homeState.cat==="eno"&&it.cat!=="eno")return false;
+  if(homeState.cat==="podcast"&&it.cat!=="podcast")return false;
+  if(homeState.cat==="practice"&&it.cat!=="practice")return false;
+  if(homeState.cat.indexOf("custom:")===0&&
+     !(it.cat==="custom"&&it.column===homeState.cat.slice(7)))return false;
+  if(homeState.cat==="live"&&homeState.member!=="全部"&&
+     it.members.indexOf(homeState.member)<0)return false;
+  if(q&&(it.title+" "+it.members+" "+it.date+" "+(it.column||"")).toLowerCase().indexOf(q)<0)return false;
   return true});
  list.sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||b.id-a.id});
  return list}
 function cardHTML(it){var prog=lsGet("progress",{})[it.id];
  return '<button class="card" data-open="'+esc(it.id)+'">'+thumbHTML(it)
  +'<span class="cbody" style="display:block"><span class="ct">'+esc(it.title)+'</span>'
- +'<span class="meta" style="display:block"><span class="tag'+(it.lineCount?"":" gray")+'">'+catLabel(it.cat)+'</span>'
+ +'<span class="meta" style="display:block"><span class="tag'+(it.lineCount?"":" gray")+'">'+catLabel(it.cat,it)+'</span>'
  +esc(it.date||"")+(it.members?" · "+esc(it.members):"")+'<br>'
  +(it.lineCount?it.lineCount+" 句韩中字幕":"暂无字幕，可打开后粘贴")
  +(prog&&prog>5?" · 学到 "+fmt(prog):"")+'</span></span></button>'}
@@ -370,19 +383,17 @@ function heroItem(){
 function renderHome(){
  var c=counts(),hero=heroItem();
  var list=filteredHome(),shown=list.slice(0,homeState.shown);
- var prac=practiceList();
  $("#app").innerHTML='<main class="wrap">'
  +'<p class="eyebrow ko">라이브로 배우는 한국어</p><h1>看直播，学韩语</h1>'
  +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
- +'<div class="chips">'+MEMBERS.map(function(m){return '<button class="pill'+(homeState.member===m?" on":"")+'" data-member="'+esc(m)+'">'+esc(m)+'</button>'}).join("")+'</div>'
- +(hero&&homeState.member==="全部"&&!homeState.q?'<button class="hero" data-open="'+esc(hero.item.id)+'">'+thumbHTML(hero.item)
+ +'<div class="chips" aria-label="分类">'+homeCategories().map(function(c){return '<button class="pill'+(homeState.cat===c.key?" on":"")+'" data-cat="'+esc(c.key)+'">'+esc(c.label)+'</button>'}).join("")+'</div>'
+ +(homeState.cat==="live"?'<div class="chips subchips" aria-label="直播成员子分类">'+["全部"].concat(MEMBER_ORDER).concat(["全员"]).map(function(m){return '<button class="pill'+(homeState.member===m?" on":"")+'" data-member="'+esc(m)+'">'+(m==="全部"?"全部成员":esc(m))+'</button>'}).join("")+'</div>':"")
+ +(hero&&homeState.cat==="all"&&!homeState.q?'<button class="hero" data-open="'+esc(hero.item.id)+'">'+thumbHTML(hero.item)
    +'<span class="hbody"><span class="tag" style="align-self:flex-start">'+hero.label+'</span><span class="ht">'+esc(hero.item.title)+'</span>'
-   +'<span class="meta">'+esc(hero.item.date||"")+(hero.item.members?" · "+esc(hero.item.members):"")+" · "+catLabel(hero.item.cat)
+   +'<span class="meta">'+esc(hero.item.date||"")+(hero.item.members?" · "+esc(hero.item.members):"")+" · "+catLabel(hero.item.cat,hero.item)
    +(hero.item.lineCount?" · "+hero.item.lineCount+" 句字幕":"")+(hero.prog>5?" · 学到 "+fmt(hero.prog):"")+'</span>'
    +'<span class="pill dark" style="align-self:flex-start">'+icon("play")+' '+(hero.label==="最近播放"?"继续学":"开始学")+'</span></span></button>':"")
- +(prac.length?'<section class="panel"><h2>我的练习</h2><p class="sub">你粘贴链接加进来的视频，存在这台设备的浏览器里。</p><div class="grid" style="margin-top:12px">'
-   +prac.map(function(p){return cardHTML(findItem(p.id))}).join("")+'</div></section>':"")
  +'<p class="sub" style="margin:6px 2px 12px">'+list.length+' 条</p>'
  +(list.length?'<div class="grid">'+shown.map(cardHTML).join("")+'</div>'
    +(list.length>shown.length?'<div style="text-align:center;margin-top:20px"><button class="pill dark" id="more">再显示 60 条（还剩 '+(list.length-shown.length)+'）</button></div>':"")
@@ -390,6 +401,7 @@ function renderHome(){
  +'</main>'+navHTML("home");
  bindNav(document);
  $$("[data-open]").forEach(function(b){b.onclick=function(){go({type:"live",id:isNaN(+b.dataset.open)?b.dataset.open:+b.dataset.open})}});
+ $$("[data-cat]").forEach(function(b){b.onclick=function(){homeState.cat=b.dataset.cat;homeState.member="全部";homeState.shown=60;renderHome()}});
  $$("[data-member]").forEach(function(b){b.onclick=function(){homeState.member=b.dataset.member;homeState.shown=60;renderHome()}});
  var hq=$("#hq");hq.oninput=function(){homeState.q=hq.value;homeState.shown=60;var pos=hq.selectionStart;renderHome();var n=$("#hq");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
  var more=$("#more");if(more)more.onclick=function(){homeState.shown+=60;renderHome()};
@@ -410,53 +422,89 @@ function addPractice(url,title){
 function renderSearch(){
  $("#app").innerHTML='<main class="wrap">'
  +'<p class="eyebrow ko">유튜브로 배우는 한국어</p><h1>搜视频，学韩语</h1>'
- +'<p class="sub">粘贴 YouTube 链接就能打开学：库里有的直接带韩中字幕；新的视频先在页面里播放，字幕可以粘贴导入。也可以在下面按关键词搜整个直播库。</p>'
- +'<section class="panel"><h2>粘贴链接打开</h2>'
- +'<label class="fl">YouTube / 音视频直链<input class="field" id="purl" placeholder="https://www.youtube.com/watch?v=… 或 mp4/mp3 直链"></label>'
- +'<label class="fl">标题（可不填）<input class="field" id="ptitle" placeholder="给这个练习起个名字"></label>'
- +'<p id="perr" role="alert" style="color:var(--coral);font-weight:700"></p>'
- +'<button class="bigbtn" id="pgo">打开这个视频</button></section>'
- +'<div class="chips">'+["성훈 라이브","정원 라이브","EN-O'CLOCK","반기결산","朴成训","梁祯元","全员"].map(function(k){return '<button class="pill" data-kw="'+esc(k)+'">'+esc(k)+'</button>'}).join("")+'</div>'
+ +'<p class="sub">一次粘贴多个链接批量导入，选好专栏就能在页面里播放，自动配韩语字幕、中文和逐词解释；取不到字幕会逐条说明原因，可以重试。也可以在下面按关键词搜整个直播库。</p>'
+ +'<section class="panel"><h2>批量粘贴链接导入</h2>'
+ +'<label class="fl">视频链接（每行一个，也可以用空格或逗号分隔）<textarea class="field" id="blinks" rows="5" placeholder="https://www.youtube.com/watch?v=…\nhttps://youtu.be/…\nhttps://www.youtube.com/live/…"></textarea></label>'
+ +'<label class="fl">放进哪个专栏<select class="field" id="bdest" aria-label="选择专栏">'+destOptionsHTML()+'</select></label>'
+ +'<label class="fl" id="bnewrow" style="display:none">新专栏名字<input class="field" id="bnewname" placeholder="比如：舞台直拍 / 团综精选"></label>'
+ +'<p id="berr" role="alert" style="color:var(--coral);font-weight:700"></p>'
+ +'<button class="bigbtn" id="bgo">开始批量导入</button>'
+ +'<div id="bprogress" aria-live="polite"></div></section>'
+ +'<div class="chips">'+["성훈 라이브","정원 라이브","EN-O\'CLOCK","반기결산","朴成训","梁祯元","全员"].map(function(k){return '<button class="pill" data-kw="'+esc(k)+'">'+esc(k)+'</button>'}).join("")+'</div>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="sq" aria-label="在直播库里搜" placeholder="搜直播库：标题、成员、日期…"></div>'
  +'<div id="sres"></div></main>'+navHTML("search");
  bindNav(document);
- $("#pgo").onclick=function(){var r=addPractice($("#purl").value,$("#ptitle").value.trim());
-  if(r.err){$("#perr").textContent=r.err;return}go({type:"live",id:r.id})};
+ var bdest=$("#bdest");
+ bdest.onchange=function(){$("#bnewrow").style.display=bdest.value==="new"?"block":"none"};
+ $("#bgo").onclick=async function(){
+  var links=parseBatchLinks($("#blinks").value);
+  var err=$("#berr"),box=$("#bprogress"),btn=$("#bgo");
+  if(!links.length){err.textContent="没认出链接：粘贴 YouTube 链接（每行一个），或 mp4/mp3 音视频直链";return}
+  var dest=parseDest(bdest.value,$("#bnewname").value);
+  if(dest.err){err.textContent=dest.err;return}
+  err.textContent="";btn.disabled=true;btn.textContent="正在导入…";
+  box.innerHTML='<p class="sub" id="bprog" style="margin:12px 0 4px">共 '+links.length+' 条，目标专栏「'+esc(dest.label)+'」，逐条导入中…</p>'
+   +links.map(function(l,i){
+     return '<div class="importrow working" id="brow-'+i+'"><span class="st">等待</span>'
+      +'<span class="grow">'+esc(l.url)+'</span></div>'}).join("");
+  var ok=0,skip=0,fail=0;
+  for(var i=0;i<links.length;i++){
+   (function(idx){
+    var row=$("#brow-"+idx);
+    function onStatus(state,text,extra){
+     if(!row)return;
+     row.className="importrow "+(state==="ok"?"":state);
+     var label={working:"导入中",ok:"成功",skip:"跳过",fail:"字幕失败"}[state]||state;
+     row.innerHTML='<span class="st">'+label+'</span><span class="grow">'+esc(text)+'</span>'
+      +(extra&&extra.id?'<button class="pill" data-bopen="'+esc(extra.id)+'">打开</button>':"")
+      +(extra&&extra.retry&&extra.id?'<button class="pill" data-bretry="'+esc(extra.id)+'">重试抓字幕</button>':"");
+     var openBtn=row.querySelector("[data-bopen]");
+     if(openBtn)openBtn.onclick=function(){go({type:"live",id:isNaN(+openBtn.dataset.bopen)?openBtn.dataset.bopen:+openBtn.dataset.bopen})};
+     var retryBtn=row.querySelector("[data-bretry]");
+     if(retryBtn)retryBtn.onclick=function(){
+      retryBtn.disabled=true;
+      retryCaptions(retryBtn.dataset.bretry,function(st2,text2){
+       onStatus(st2,text2,{id:retryBtn.dataset.bretry,retry:st2==="fail"})})};
+    }
+    links[idx]._onStatus=onStatus;
+   })(i);
+   var res=await importOne(links[i],dest,links[i]._onStatus);
+   if(res.state==="ok")ok++;else if(res.state==="skip")skip++;else fail++;
+  }
+  btn.disabled=false;btn.textContent="开始批量导入";
+  var prog=$("#bprog");if(prog)prog.textContent="共 "+links.length+" 条，目标专栏「"+dest.label+"」";
+  box.insertAdjacentHTML("afterbegin",
+   '<p style="font-weight:800;margin:12px 0 4px">导入完成：成功 '+ok+' 条'
+   +(skip?"，重复跳过 "+skip+" 条":"")
+   +(fail?"，字幕失败 "+fail+" 条（视频已导入可播放，点每条的「重试抓字幕」再试）":"")
+   +'。去首页「'+esc(dest.label)+'」分类就能看到。</p>');
+ };
  function doSearch(){var q=$("#sq").value.trim().toLowerCase();var box=$("#sres");
   if(!q){box.innerHTML='<p class="empty">输入关键词，或点上面的常用词</p>';return}
-  var list=allItems().filter(function(it){return (it.title+" "+it.members+" "+it.date).toLowerCase().indexOf(q)>=0}).slice(0,60);
-  box.innerHTML=list.length?'<p class="sub">'+list.length+' 条</p><div class="grid">'+list.map(cardHTML).join("")+'</div>':'<p class="empty">库里没搜到，试试粘贴链接打开</p>';
+  var list=allItems().filter(function(it){return (it.title+" "+it.members+" "+it.date+" "+(it.column||"")).toLowerCase().indexOf(q)>=0}).slice(0,60);
+  box.innerHTML=list.length?'<p class="sub">'+list.length+' 条</p><div class="grid">'+list.map(cardHTML).join("")+'</div>':'<p class="empty">库里没搜到，试试在上面批量粘贴链接导入</p>';
   $$("[data-open]",box).forEach(function(b){b.onclick=function(){go({type:"live",id:isNaN(+b.dataset.open)?b.dataset.open:+b.dataset.open})}})}
  $("#sq").oninput=doSearch;doSearch();
  $$("[data-kw]").forEach(function(b){b.onclick=function(){$("#sq").value=b.dataset.kw;doSearch()}});
 }
-/* ===== vocab + glossary (top) ===== */
+/* ===== vocab ===== */
 var vocabState={q:"",filter:"all",cards:false,idx:0,flipped:false};
 function renderVocab(){
- var gloss=lsGet("glossary",[]),vocab=lsGet("vocab",[]);
+ var vocab=lsGet("vocab",[]);
  var q=vocabState.q.toLowerCase();
  var list=vocab.filter(function(v){
   if(vocabState.filter==="learning"&&v.mastered)return false;
   if(vocabState.filter==="mastered"&&!v.mastered)return false;
   if(q&&(v.word+" "+(v.meaning||"")+" "+(v.lemma||"")).toLowerCase().indexOf(q)<0)return false;return true});
+ list=list.map(function(v){
+  if(!v.meaning){var ex=explainWord(v.word,{ko:v.example||v.word,zh:"",index:0,total:1});
+   return Object.assign({},v,{meaning:ex.meaning,lemma:v.lemma||ex.lemma,
+    pos:v.pos||ex.pos,grammar:v.grammar||ex.grammar})}
+  return v});
  var card=list[Math.min(vocabState.idx,Math.max(list.length-1,0))];
  $("#app").innerHTML='<main class="wrap" style="max-width:820px">'
  +'<div class="backrow"><button class="iconbtn" id="vback" aria-label="返回直播库">'+icon("back")+'</button><div><div class="livetitle">生词本</div>'
  +'<div class="meta">共 '+vocab.length+' 个 · 已掌握 '+vocab.filter(function(v){return v.mastered}).length+' 个 · 存在这台设备浏览器里</div></div></div>'
- /* glossary on top */
- +'<section class="panel" style="margin-top:4px"><h2>人名词表</h2><p class="sub">把常听错的人名记在这里。查词和聊天时会对照这张表。</p>'
- +(gloss.length?gloss.map(function(g,i){return '<div class="vocabrow" style="margin:8px 0"><div style="flex:1;min-width:0"><span class="ko" style="font-weight:800">'+esc(g.korean)+'</span>'
-   +(g.chinese?' <b>'+esc(g.chinese)+'</b>':"")+(g.english?' <span class="meta">'+esc(g.english)+'</span>':"")
-   +(g.misheard?'<div class="meta ko">误听：'+esc(g.misheard)+'</div>':"")+'</div>'
-   +'<button class="pill" data-gdel="'+i+'">删除</button></div>'}).join("")
-  :'<p class="sub" style="margin-top:8px">词表还是空的，在下面添加第一个名字。</p>')
- +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
- +'<label class="fl">韩语写法<input class="field ko" id="gko" placeholder="韩语原名"></label>'
- +'<label class="fl">中文译名<input class="field" id="gzh" placeholder="中文译名"></label>'
- +'<label class="fl">英文名<input class="field" id="gen" placeholder="English name"></label>'
- +'<label class="fl">误听形式<input class="field ko" id="gmis" placeholder="误听写法，逗号隔开"></label></div>'
- +'<p id="gerr" role="alert" style="color:var(--coral);font-weight:700"></p>'
- +'<button class="pill dark" id="gadd">添加名字</button></section>'
  /* vocab */
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="vq" aria-label="搜生词" placeholder="搜生词…" value="'+esc(vocabState.q)+'"></div>'
  +'<div class="chips">'+[["all","全部"],["learning","学习中"],["mastered","已掌握"]].map(function(f){return '<button class="pill'+(vocabState.filter===f[0]?" on":"")+'" data-vf="'+f[0]+'">'+f[1]+'</button>'}).join("")
@@ -488,10 +536,6 @@ function renderVocab(){
  +'</main>'+navHTML("vocab");
  bindNav(document);
  $("#vback").onclick=function(){go({type:"home"})};
- $("#gadd").onclick=function(){var ko=$("#gko").value.trim();if(!ko){$("#gerr").textContent="先填韩语写法呀";return}
-  gloss.push({korean:ko,chinese:$("#gzh").value.trim(),english:$("#gen").value.trim(),misheard:$("#gmis").value.trim()});
-  lsSet("glossary",gloss);renderVocab()};
- $$("[data-gdel]").forEach(function(b){b.onclick=function(){gloss.splice(+b.dataset.gdel,1);lsSet("glossary",gloss);renderVocab()}});
  var vq=$("#vq");vq.oninput=function(){vocabState.q=vq.value;var p=vq.selectionStart;renderVocab();var n=$("#vq");n.focus();try{n.setSelectionRange(p,p)}catch(e){}};
  $$("[data-vf]").forEach(function(b){b.onclick=function(){vocabState.filter=b.dataset.vf;vocabState.idx=0;renderVocab()}});
  $("#vcards").onclick=function(){vocabState.cards=!vocabState.cards;vocabState.flipped=false;renderVocab()};
@@ -505,7 +549,10 @@ function renderVocab(){
   $("#vspeak").onclick=function(){speak(card.word)}}
  $("#wadd").onclick=function(){var ko=$("#wko").value.trim();if(!ko){$("#wmsg").textContent="先填韩语词";return}
   if(vocab.some(function(v){return v.word===ko})){$("#wmsg").textContent="这个词已经在生词本里啦";return}
-  vocab.unshift({word:ko,lemma:"",pos:"",meaning:$("#wzh").value.trim(),grammar:"",example:"",liveTitle:"",mastered:false});
+  var ex2=explainWord(ko,{ko:ko,zh:"",index:0,total:1});
+  vocab.unshift({word:ko,lemma:ex2.lemma||"",pos:ex2.pos||"",
+   meaning:$("#wzh").value.trim()||ex2.meaning||"",grammar:ex2.grammar||"",
+   example:"",liveTitle:"",mastered:false});
   lsSet("vocab",vocab);renderVocab()};
 }
 /* ===== live / study: YouTube embed, bot-wall avoidance =====
@@ -662,7 +709,7 @@ async function renderLive(id){
  $("#app").innerHTML='<main class="livewrap">'
  +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">'+icon("back")+'</button>'
  +'<div style="min-width:0"><div class="livetitle">'+esc(it.title)+'</div>'
- +'<div class="meta">'+esc(it.date||"")+(it.members?" · "+esc(it.members):"")+' · '+catLabel(it.cat)+'</div></div>'
+ +'<div class="meta">'+esc(it.date||"")+(it.members?" · "+esc(it.members):"")+' · '+catLabel(it.cat,it)+'</div></div>'
  +'<button class="iconbtn" id="lvocab" aria-label="生词本" style="margin-left:auto">'+icon("book")+'</button></div>'
  +'<div class="split"><div class="leftcol">'
  +'<div class="playerbox" id="playerbox"></div>'
@@ -686,7 +733,8 @@ async function renderLive(id){
  mountPlayer(startSec);
  /* load lines */
  try{
-  if(it.cat==="practice"){var p=practiceList().filter(function(x){return x.id===id})[0];L.lines=(p&&p.lines)||[]}
+  var pracItem=practiceList().filter(function(x){return String(x.id)===String(id)})[0];
+  if(pracItem){L.lines=pracItem.lines||[];L.prac=pracItem}
   else{var shard=await loadShard(it.id);var raw=shard[String(it.id)]||[];
    L.lines=raw.map(function(r){return{start:r[0],end:r[1],ko:r[2],zh:r[3]||"",analysis:r[4]||null}})}
  }catch(e){L.lines=[];L.loadErr=e.message}
@@ -1214,6 +1262,1296 @@ function showErrorNotice(){var code=L.error;
   return}
  var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密"}[code]||"播放器报错";
  showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。")}
+/* ===== built-in Korean lexicon (core + harvested) ===== */
+window.__LEX_SRC__="나|代词|我（随意说法）;저|代词|我（谦称，对长辈/观众）;너|代词|你（随意说法）;당신|代词|你、您（歌词/书面里多见）;우리|代词|我们、咱们;저희|代词|我们（谦称）;너희|代词|你们;그|代词/冠形词|那、他;그녀|代词|她;이|冠形词|这;저|冠形词|那（离双方都远）;이것|代词|这个;그것|代词|那个;저것|代词|那个（远处）;이거|代词|这个（口语）;그거|代词|那个（口语）;저거|代词|那个（口语，远处）;여기|代词|这里;거기|代词|那里;저기|代词|那里（远处）;어디|疑问词|哪里;누구|疑问词|谁;누가|疑问词|谁（作主语）;뭐|疑问词|什么（口语）;무엇|疑问词|什么;무슨|冠形词|什么（样的）;어떤|冠形词|什么样的、哪种;어느|冠形词|哪个;언제|疑问词|什么时候;왜|疑问词|为什么;어떻게|疑问词|怎么、怎样;얼마|疑问词|多少钱、多少;몇|疑问词|几、多少;며칠|疑问词|几号、几天;이렇게|副词|这样、这么;그렇게|副词|那样、那么;저렇게|副词|那样（远处）;이렇게나|副词|竟然这么;그렇게나|副词|竟然那么;이런|冠形词|这样的;그런|冠形词|那样的;저런|冠形词|那样的（远处）;이만큼|副词|这么多、到这个程度;그만큼|副词|那么多、到那个程度;얼마나|副词|多么、多少;아무|冠形词|任何、什么（都）;아무것|代词|任何东西;아무도|代词|谁也（不）;아무것도|代词|什么也（不）;누군가|代词|某人;뭔가|代词/副词|什么东西、总觉得有点;뭔지|代词|是什么（뭔지 모르겠다 不知道是什么）;뭔데|疑问词|是什么呀、干嘛呀;뭐야|疑问词|是什么呀（吃惊）;뭐지|疑问词|是什么呢（自言自语）;뭐라고|疑问词|说什么？;왜냐하면|连接副词|因为;그래서|连接副词|所以、于是;그러니까|连接副词|所以说、也就是说;그니까|连接副词|所以说（口语缩略）;근데|连接副词|可是、不过、话说;그런데|连接副词|可是、不过;그리고|连接副词|而且、然后;그러면|连接副词|那么、那样的话;그럼|连接副词|那么;그래도|连接副词|即便如此、还是;하지만|连接副词|但是;그렇지만|连接副词|但是;아니면|连接副词|要不然、或者;또는|连接副词|或者;혹은|连接副词|或者;특히|副词|特别、尤其;예를|名词|例子（예를 들면 比如说）;사실|名词/副词|事实、其实;솔직히|副词|老实说、坦白讲;아무튼|副词|总之、反正;어쨌든|副词|不管怎样、总之;하여튼|副词|总之、反正;일단|副词|先、暂时;우선|副词|首先、先;먼저|副词|先、首先;다음|名词|下一次、接下来;그다음|名词|然后、下一步;마지막|名词|最后;처음|名词|第一次、起初;처음으로|副词|第一次;드디어|副词|终于;결국|副词|结果、最终;갑자기|副词|突然;갑작스럽게|副词|突然地;바로|副词|马上、正是、直接;곧|副词|马上、 马上;금방|副词|马上、刚才;방금|副词|刚刚;아까|副词|刚才（不久前）;이미|副词|已经;벌써|副词|已经（比预想早）;아직|副词|还、尚未;여전히|副词|依然、还是;계속|副词|一直、继续;자꾸|副词|老是、一直;자주|副词|经常;가끔|副词|偶尔、有时;때때로|副词|时不时;항상|副词|总是;늘|副词|总是、一直;언제나|副词|无论何时、总是;절대|副词|绝对（不）;절대로|副词|绝对（不）;전혀|副词|完全（不）;전부|名词/副词|全部;모두|副词/代词|全都、大家;다|副词|都、全部;다들|代词|大家（都）;각자|副词/代词|各自;서로|副词|互相;함께|副词|一起;같이|副词|一起、像…一样;혼자|副词/名词|一个人、独自;혼자서|副词|独自一个人;둘이|副词|两个人（一起）;셋이|副词|三个人（一起）;정말|副词|真的、非常;진짜|副词|真的、超（口语强调）;너무|副词|太、非常;되게|副词|非常、很（口语）;엄청|副词|非常、超级;굉장히|副词|非常、相当;아주|副词|很、非常;매우|副词|非常;상당히|副词|相当;꽤|副词|挺、相当;좀|副词|一点、有点、请（缓和语气）;조금|副词|一点、稍微;약간|副词|稍微、有点;살짝|副词|轻轻地、稍微;많이|副词|很多、非常;많이많이|副词|多多地;적게|副词|少、少少地;더|副词|更、再;덜|副词|更少、不太;가장|副词|最;제일|副词/名词|最、第一;최고|名词|最高、最好、最棒;최악|名词|最差;잘|副词|好好地、擅长、经常;못|副词|不能、不会（否定能力）;안|副词|不、没（否定）;아니|副词/感叹词|不、不是;아니요|感叹词|不是、不用了（礼貌）;네|感叹词|是的、嗯;예|感叹词|是的、嗯;응|感叹词|嗯（随意）;어|感叹词|嗯、哦、啊;아|感叹词|啊;오|感叹词|哦、哇;와|感叹词|哇;우와|感叹词|哇;헐|感叹词|天哪、无语（网络口语）;헉|感叹词|呵（受惊倒吸气）;음|感叹词|嗯（思考）;흠|感叹词|嗯（思考）;에이|感叹词|哎、切;아이|感叹词|哎呀;아이고|感叹词|哎哟、天哪;어머|感叹词|哎呀（惊讶）;세상에|感叹词|天哪;대박|名词/感叹词|大发、太厉害了;짱|名词/感叹词|最棒、超赞;굿|感叹词|好、棒（good）;오케이|感叹词|OK、好;알겠어|动词|知道了、明白了（随意）;알았어|动词|知道了（随意）;모르겠어|动词|不知道、不太清楚;글쎄|感叹词|这个嘛、说不准;그렇지|感叹词|对吧、是啊;그치|感叹词|对吧（口语）;그죠|感叹词|对吧（口语，그렇죠的缩略）;맞아|形容词|对、没错（随意）;맞다|形容词|对、正确;맞지|形容词|对吧;아마|副词|大概、也许;아마도|副词|大概、也许;혹시|副词|万一、难道、请问（试探）;설마|副词|难道、不会吧;분명히|副词|分明、肯定;당연히|副词|当然;물론|副词|当然;역시|副词|果然、还是;과연|副词|果然;그냥|副词|就、只是、随便;막|副词|胡乱、随便、刚、一个劲儿;딱|副词|正好、恰恰;꼭|副词|一定、务必;반드시|副词|必须、一定;제발|副词|拜托、求你;부디|副词|务必、请;어서|副词|快、赶快;빨리|副词|快、赶紧;천천히|副词|慢慢地;조심히|副词|小心地;열심히|副词|努力地;열심|名词|努力、热心;최대한|副词|尽可能;가능하면|副词|如果可能的话;되도록|副词|尽量;일부러|副词|故意;일부로|副词|故意（口语变体）;우연히|副词|偶然地;우연|名词|偶然;자연스럽게|副词|自然地;자연스럽다|形容词|自然;편하게|副词|舒服地、随意地;불편하게|副词|不舒服地;조용히|副词|安静地;시끄럽게|副词|吵闹地;크게|副词|大声地、大大地;작게|副词|小声地、小小地;높게|副词|高高地;낮게|副词|低低地;길게|副词|长长地;짧게|副词|短短地;넓게|副词|宽宽地;깊게|副词|深深地;가볍게|副词|轻轻地;무겁게|副词|沉重地;쉽게|副词|容易地;어렵게|副词|艰难地;빠르게|副词|快速地;느리게|副词|缓慢地;맛있게|副词|津津有味地;맛있게도|副词|吃得真香;재밌게|副词|有趣地、开心地;즐겁게|副词|愉快地;행복하게|副词|幸福地;건강하게|副词|健康地;안전하게|副词|安全地;확실히|副词|确实、明确地;정확히|副词|准确地;자세히|副词|详细地;간단히|副词|简单地;충분히|副词|充分地;충분하다|形容词|足够;부족하다|形容词|不足、不够;필요하다|形容词|需要、必要;필요|名词|必要、需要;중요하다|形容词|重要;중요|名词|重要;소중하다|形容词|珍贵、宝贵;특별하다|形容词|特别;특별히|副词|特别地;평범하다|形容词|平凡、普通;일반적|冠形词|一般的、通常的;보통|名词/副词|普通、通常;보통은|副词|通常、一般来说;대체로|副词|大体上;대부분|名词/副词|大部分;거의|副词|几乎、差不多;대충|副词|大概、马马虎虎;적당히|副词|适当地、差不多;알맞게|副词|恰到好处地;마침|副词|正好、恰巧;하필|副词|偏偏;차라리|副词|还不如、宁可;오히려|副词|反而;반대로|副词|相反地;반대|名词|相反、反对;대신|名词/副词|代替、反而;대신에|副词|代替、作为交换;한편|副词|另一方面、一边;한편으로는|副词|从一方面来说;반면에|副词|相反、另一方面;그에|代词|在那（上面）;이외|名词|以外;이외에|副词|除此之外;외에|副词|除…之外;말고|副词|除…以外、不要（…말고）;빼고|副词|除去、除了;포함|名词|包括;포함해서|副词|包括在内;통해서|副词|通过、经由;통해|副词|通过;대해서|副词|关于;대해|副词|关于;대하여|副词|关于;관해서|副词|关于;관련|名词|相关;관련해서|副词|与…相关地;위해서|副词|为了;위해|副词|为了;때문에|副词|因为、由于;덕분에|副词|多亏、幸亏;탓에|副词|因为（归咎）;바람에|副词|因为（意外原因）;인해|副词|由于;인해서|副词|由于;따라서|连接副词|因此;그러므로|连接副词|所以;즉|副词|即、也就是说;다시|副词|再、重新;또|副词|又、再;또다시|副词|再次;새로|副词|新、重新;새롭게|副词|焕然一新地;미리|副词|提前、事先;사전에|副词|事先;나중에|副词|以后、等会儿;이따가|副词|等会儿、稍后;이따|副词|等会儿;조만간|副词|不久、近期;언젠가|副词|总有一天、某天;언젠가는|副词|总有一天;영원히|副词|永远地;영원|名词|永远;평생|名词/副词|一辈子;잠깐|副词/名词|一会儿、等一下;잠시|副词|片刻、暂时;잠깐만|感叹词|等一下;잠시만|感叹词|请稍等;한참|名词/副词|好一会儿;한동안|名词/副词|一段时间;동안|依存名词|期间、…的时候;사이에|副词|在…之间、趁…;사이|名词|之间、关系;가운데|名词|中间;중에|副词|在…之中、正在…时;중|名词|之中、正在;중간|名词|中间;끝|名词|最后、末尾;끝에|副词|最后、终于;시작|名词|开始;처음에|副词|起初、开始时;초반|名词|初期、开头阶段;후반|名词|后期、后半段;중반|名词|中期;말|名词|话、语言;말로|副词|用话说;말하자면|副词|也就是说、可以说;말그대로|副词|顾名思义、字面意思;그대로|副词|原样、就那样;이대로|副词|就这样;저대로|副词|就那样;역시나|副词|果然;어쩐지|副词|怪不得;어쩌다|副词|怎么会、偶然;어쩌다가|副词|怎么会、偶然;왜인지|副词|不知为什么;왠지|副词|不知为什么、总觉得;왠만하면|副词|如果可以的话、尽量;웬만하면|副词|如果可以的话、尽量;웬일|名词|怎么回事（웬일이야 怎么了）;무슨일|名词|什么事;무슨|冠形词|什么;어떻게든|副词|无论如何;어떻게든간에|副词|无论如何;무조건|副词|无条件、绝对;무조건적으로|副词|无条件地;상관없이|副词|不管、无所谓;상관없다|形容词|没关系、无所谓;상관|名词|关系、相关;관계|名词|关系;관계없이|副词|不管;관심|名词|关心、兴趣;관심있다|形容词|感兴趣;신경|名词|神经、在意;신경쓰다|动词|在意、操心;신경쓰지마|动词|别在意;걱정|名词|担心;걱정하다|动词|担心;걱정되다|动词|令人担心;걱정마|动词|别担心;안심|名词|放心;안심하다|动词|放心;안심되다|动词|令人安心;다행|名词|幸亏、万幸;다행히|副词|幸好;다행이다|形容词|太好了、幸亏;불행|名词|不幸;행복|名词|幸福;행복하다|形容词|幸福;기쁨|名词|喜悦;슬픔|名词|悲伤;분노|名词|愤怒;화|名词|火气、怒气;짜증|名词|烦躁、恼火;짜증나다|动词|烦躁、生气;스트레스|名词|压力;피로|名词|疲劳;피곤|名词|疲惫;피곤하다|形容词|累、疲惫;졸리다|形容词|困;졸음|名词|困意;배고프다|形容词|饿;배부르다|形容词|饱;목마르다|形容词|渴;아프다|形容词|疼、生病;병|名词|病;감기|名词|感冒;열|名词|发烧、热;기침|名词|咳嗽;두통|名词|头痛;병원|名词|医院;약|名词|药;약국|名词|药店;의사|名词|医生;간호사|名词|护士;건강|名词|健康;건강하다|形容词|健康;운동|名词|运动;운동하다|动词|运动、锻炼;산책|名词|散步;산책하다|动词|散步;다이어트|名词|减肥、节食;몸|名词|身体;몸매|名词|身材;얼굴|名词|脸;머리|名词|头、头发;머리카락|名词|头发;머리카리|名词|头发（口语/转写变体）|머리카락;눈|名词|眼睛、雪;코|名词|鼻子;입|名词|嘴;귀|名词|耳朵;목|名词|脖子、喉咙;어깨|名词|肩膀;팔|名词|胳膊;손|名词|手;손가락|名词|手指;발|名词|脚;다리|名词|腿;무릎|名词|膝盖;허리|名词|腰;등|名词|背;배|名词|肚子、梨、船;가슴|名词|胸、心;심장|名词|心脏;피부|名词|皮肤;뼈|名词|骨头;근육|名词|肌肉;힘|名词|力气、力量;키|名词|身高;몸무게|名词|体重;나이|名词|年龄;생일|名词|生日;이름|名词|名字;성함|名词|姓名（敬称）;직업|名词|职业;학생|名词|学生;선생님|名词|老师;교수|名词|教授;회사원|名词|公司职员;가수|名词|歌手;배우|名词|演员;아이돌|名词|爱豆、偶像;연예인|名词|艺人;스타|名词|明星;팬|名词|粉丝;관객|名词|观众;청중|名词|听众;시청자|名词|观众（电视/直播）;구독자|名词|订阅者;팔로워|名词|关注者、粉丝;사람|名词|人;사람들|名词|人们;남자|名词|男人;여자|名词|女人;남성|名词|男性;여성|名词|女性;아기|名词|婴儿;아이|名词|孩子;어린이|名词|儿童;어른|名词|大人;청년|名词|青年;노인|名词|老人;친구|名词|朋友;친구들|名词|朋友们;가족|名词|家人、家族;부모님|名词|父母;아버지|名词|父亲;어머니|名词|母亲;아빠|名词|爸爸;엄마|名词|妈妈;형|名词|哥哥（男生叫）;오빠|名词|哥哥（女生叫）;누나|名词|姐姐（男生叫）;언니|名词|姐姐（女生叫）;동생|名词|弟弟/妹妹;남동생|名词|弟弟;여동생|名词|妹妹;아들|名词|儿子;딸|名词|女儿;남편|名词|丈夫;아내|名词|妻子;애인|名词|恋人;남자친구|名词|男朋友;여자친구|名词|女朋友;커플|名词|情侣;결혼|名词|结婚;결혼하다|动词|结婚;이별|名词|离别、分手;헤어지다|动词|分手、分别;사랑|名词|爱、爱情;사랑하다|动词|爱;좋아하다|动词|喜欢;싫어하다|动词|讨厌;미워하다|动词|恨、讨厌;그리워하다|动词|想念;보고싶다|形容词|想见、想念;그립다|形容词|想念、怀念;설레다|动词|心动、小鹿乱撞;설렘|名词|心动;두근거리다|动词|心跳加速;부끄럽다|形容词|害羞、不好意思;수줍다|形容词|害羞;창피하다|形容词|丢脸、不好意思;민망하다|形容词|尴尬;어색하다|形容词|尴尬、不自然;불편하다|形容词|不方便、不舒服;편하다|形容词|舒服、方便;편안하다|形容词|舒适、安稳;안정적|冠形词|稳定的;안정|名词|稳定;잔잔하다|形容词|平静、安稳、波澜不惊;잔잔히|副词|平静地、静静地;조용하다|形容词|安静;조용|名词|安静;시끄럽다|形容词|吵闹;시끄럽|形容词|吵闹（词干）|시끄럽다;고요하다|形容词|寂静;평화롭다|形容词|和平、平和;평화|名词|和平;차분하다|形容词|沉稳、冷静;차분히|副词|沉稳地;침착하다|形容词|沉着;냉정하다|形容词|冷静、冷淡;따뜻하다|形容词|温暖;따뜻|名词|温暖;뜨겁다|形容词|烫、火热;차갑다|形容词|冰冷、冷淡;시원하다|形容词|凉爽、痛快;시원|名词|凉爽;덥다|形容词|热;춥다|形容词|冷;날씨|名词|天气;비|名词|雨;눈이오다|动词|下雪;바람|名词|风;구름|名词|云;하늘|名词|天空;태양|名词|太阳;달|名词|月亮、月;별|名词|星星;바다|名词|大海;강|名词|江、河;호수|名词|湖;산|名词|山;숲|名词|森林;나무|名词|树;꽃|名词|花;풀|名词|草;잎|名词|叶子;땅|名词|土地、地面;길|名词|路;거리|名词|街道、距离;도시|名词|城市;시골|名词|乡下;마을|名词|村庄;동네|名词|小区、街坊;나라|名词|国家;한국|专名|韩国;서울|专名|首尔;부산|专名|釜山;일본|专名|日本;중국|专名|中国;미국|专名|美国;유럽|专名|欧洲;세계|名词|世界;해외|名词|海外、国外;외국|名词|外国;국내|名词|国内;지방|名词|地方、外地;지역|名词|地区;장소|名词|场所、地点;곳|名词|地方;집|名词|家、房子;방|名词|房间;거실|名词|客厅;주방|名词|厨房;화장실|名词|卫生间;욕실|名词|浴室;침대|名词|床;소파|名词|沙发;책상|名词|书桌;의자|名词|椅子;문|名词|门;창문|名词|窗户;벽|名词|墙;바닥|名词|地板;천장|名词|天花板;계단|名词|楼梯;엘리베이터|名词|电梯;건물|名词|建筑;아파트|名词|公寓;호텔|名词|酒店;식당|名词|餐厅;카페|名词|咖啡馆;커피|名词|咖啡;차|名词|茶、车;물|名词|水;술|名词|酒;맥주|名词|啤酒;소주|名词|烧酒;와인|名词|红酒;우유|名词|牛奶;주스|名词|果汁;콜라|名词|可乐;사이다|名词|雪碧、汽水;음료|名词|饮料;음식|名词|食物;밥|名词|饭、米饭;김치|名词|泡菜;고기|名词|肉;소고기|名词|牛肉;돼지고기|名词|猪肉;닭고기|名词|鸡肉;치킨|名词|炸鸡;삼겹살|名词|五花肉;불고기|名词|烤肉;떡볶이|名词|炒年糕;라면|名词|拉面、方便面;국수|名词|面条;냉면|名词|冷面;비빔밥|名词|拌饭;김밥|名词|紫菜包饭;만두|名词|饺子;떡|名词|年糕;빵|名词|面包;케이크|名词|蛋糕;과자|名词|饼干、零食;사탕|名词|糖果;초콜릿|名词|巧克力;아이스크림|名词|冰淇淋;과일|名词|水果;사과|名词|苹果、道歉;바나나|名词|香蕉;딸기|名词|草莓;포도|名词|葡萄;수박|名词|西瓜;복숭아|名词|桃子;귤|名词|橘子;레몬|名词|柠檬;야채|名词|蔬菜;채소|名词|蔬菜;감자|名词|土豆;고구마|名词|红薯;양파|名词|洋葱;마늘|名词|大蒜;계란|名词|鸡蛋;달걀|名词|鸡蛋;치즈|名词|奶酪;버터|名词|黄油;설탕|名词|糖;소금|名词|盐;간장|名词|酱油;된장|名词|大酱;고추장|名词|辣椒酱;맛|名词|味道;맛있다|形容词|好吃;맛없다|形容词|不好吃;맵다|形容词|辣;달다|形容词|甜;짜다|形容词|咸;시다|形容词|酸;쓰다|形容词|苦、写、用;고소하다|形容词|香（坚果香）;담백하다|形容词|清淡;느끼하다|形容词|油腻;배달|名词|外卖、配送;배달하다|动词|配送、点外卖;포장|名词|打包、包装;메뉴|名词|菜单;주문|名词|订单、点单;주문하다|动词|点单、下单;계산|名词|结账、计算;계산하다|动词|结账、计算;가격|名词|价格;돈|名词|钱;원|名词|韩元;달러|名词|美元;카드|名词|卡;현금|名词|现金;할인|名词|折扣;세일|名词|打折、促销;선물|名词|礼物;선물하다|动词|送礼物;쇼핑|名词|购物;쇼핑하다|动词|购物;시장|名词|市场;마트|名词|超市;백화점|名词|百货商场;편의점|名词|便利店;가게|名词|店铺;옷|名词|衣服;티셔츠|名词|T恤;셔츠|名词|衬衫;바지|名词|裤子;치마|名词|裙子;원피스|名词|连衣裙;코트|名词|大衣;자켓|名词|夹克;재킷|名词|夹克;후드|名词|连帽衫;맨투맨|名词|卫衣;니트|名词|针织衫;신발|名词|鞋;운동화|名词|运动鞋;모자|名词|帽子;가방|名词|包;시계|名词|手表、时钟;안경|名词|眼镜;선글라스|名词|墨镜;마스크|名词|口罩;귀걸이|名词|耳环;목걸이|名词|项链;반지|名词|戒指;팔찌|名词|手链;화장|名词|化妆;화장품|名词|化妆品;립스틱|名词|口红;향수|名词|香水;스타일|名词|风格、造型;패션|名词|时尚;코디|名词|穿搭;헤어|名词|发型;염색|名词|染发;파마|名词|烫发;미용실|名词|美容院、理发店;사진|名词|照片;사진찍다|动词|拍照;셀카|名词|自拍;카메라|名词|相机、摄像头;영상|名词|影像、视频;동영상|名词|视频;영화|名词|电影;드라마|名词|电视剧;예능|名词|综艺;방송|名词|广播、节目、直播;라이브|名词|直播、现场演出;생방송|名词|现场直播;녹화|名词|录制;녹음|名词|录音;편집|名词|剪辑;자막|名词|字幕;화면|名词|画面、屏幕;댓글|名词|评论;채팅|名词|聊天;채팅창|名词|聊天窗口;댓글창|名词|评论区;게시글|名词|帖子;게시물|名词|帖子;공지|名词|公告;소식|名词|消息;뉴스|名词|新闻;기사|名词|报道、文章;인터뷰|名词|采访;질문|名词|问题;답변|名词|回答;대답|名词|回答;답|名词|答案;정답|名词|正确答案;오답|名词|错误答案;문제|名词|问题、题目;시험|名词|考试;공부|名词|学习;공부하다|动词|学习;숙제|名词|作业;수업|名词|课程、上课;강의|名词|讲座、课程;학교|名词|学校;대학교|名词|大学;대학|名词|大学;초등학교|名词|小学;중학교|名词|初中;고등학교|名词|高中;학원|名词|补习班、学院;회사|名词|公司;사무실|名词|办公室;회의|名词|会议;업무|名词|业务、工作;일|名词|事、工作;직장|名词|职场、工作单位;출근|名词|上班;퇴근|名词|下班;야근|名词|加班;휴가|名词|假期;휴일|名词|休息日;주말|名词|周末;평일|名词|工作日;월요일|名词|星期一;화요일|名词|星期二;수요일|名词|星期三;목요일|名词|星期四;금요일|名词|星期五;토요일|名词|星期六;일요일|名词|星期日;오늘|名词|今天;내일|名词|明天;어제|名词|昨天;모레|名词|后天;글피|名词|大后天;그저께|名词|前天;올해|名词|今年;작년|名词|去年;내년|名词|明年;이번|冠形词|这次;저번|冠形词|上次;다음번|名词|下一次;지난번|名词|上次;요즘|名词|最近、这阵子;최근|名词|最近;요새|名词|最近（口语）;지금|名词/副词|现在;현재|名词|现在、目前;과거|名词|过去;미래|名词|未来;옛날|名词|从前、以前;예전|名词|以前;이전|名词|以前;이후|名词|以后;이후에|副词|之后;이후로|副词|自…以后;전|名词|前、之前;후|名词|后、之后;전에|副词|之前;후에|副词|之后;아침|名词|早晨、早饭;점심|名词|午饭、中午;저녁|名词|傍晚、晚饭;밤|名词|夜晚;새벽|名词|凌晨;낮|名词|白天;오전|名词|上午;오후|名词|下午;시간|名词|时间、小时;시|名词|点、诗、城市;분|名词|分、位（敬称）;초|名词|秒;하루|名词|一天;이틀|名词|两天;사흘|名词|三天;나흘|名词|四天;닷새|名词|五天;일주일|名词|一周;한달|名词|一个月;두달|名词|两个月;일년|名词|一年;반기|名词|半年;상반기|名词|上半年;하반기|名词|下半年;분기|名词|季度;계절|名词|季节;봄|名词|春天;여름|名词|夏天;가을|名词|秋天;겨울|名词|冬天;연말|名词|年末;연초|名词|年初;새해|名词|新年;명절|名词|节日;생신|名词|生日（敬称）;기념일|名词|纪念日;데뷔|名词|出道;데뷔하다|动词|出道;컴백|名词|回归;컴백하다|动词|回归;앨범|名词|专辑;신곡|名词|新歌;타이틀곡|名词|主打歌;수록곡|名词|收录曲;노래|名词|歌;곡|名词|歌曲、曲子;가사|名词|歌词;멜로디|名词|旋律;리듬|名词|节奏;비트|名词|节拍、beat;춤|名词|舞蹈;안무|名词|编舞;댄스|名词|舞蹈;무대|名词|舞台;공연|名词|演出;콘서트|名词|演唱会;투어|名词|巡演;월드투어|名词|世界巡演;팬미팅|名词|粉丝见面会;팬사인회|名词|签售会;사인회|名词|签售会;쇼케이스|名词|showcase、发布会;음악방송|名词|音乐节目;음방|名词|音乐节目（缩略）;차트|名词|榜单;순위|名词|排名;1위|名词|第一名;대상|名词|大赏;본상|名词|本赏;신인상|名词|新人奖;시상식|名词|颁奖典礼;트로피|名词|奖杯;상|名词|奖、桌子;수상|名词|获奖;수상하다|动词|获奖;우승|名词|夺冠;기록|名词|纪录;신기록|名词|新纪录;판매량|名词|销量;초동|名词|首周销量;스트리밍|名词|流媒体播放;조회수|名词|播放量、浏览量;좋아요|名词/形容词|点赞；好、喜欢（礼貌）;인기|名词|人气;인기있다|形容词|有人气;유명하다|形容词|有名;유명|名词|有名;인스타그램|专名|Instagram;인스타|专名|Instagram（缩略）;유튜브|专名|YouTube;위버스|专名|Weverse;트위터|专名|推特、X;틱톡|专名|TikTok;브이앱|专名|V LIVE;네이버|专名|NAVER;카카오톡|专名|KakaoTalk;카톡|专名|KakaoTalk（缩略）;핸드폰|名词|手机;휴대폰|名词|手机;스마트폰|名词|智能手机;컴퓨터|名词|电脑;노트북|名词|笔记本电脑;태블릿|名词|平板;아이패드|专名|iPad;인터넷|名词|网络;와이파이|名词|Wi-Fi;앱|名词|App、应用;프로그램|名词|节目、程序;게임|名词|游戏;게임하다|动词|打游戏;운동장|名词|运动场;체육관|名词|体育馆;수영장|名词|游泳池;공원|名词|公园;도서관|名词|图书馆;서점|名词|书店;책|名词|书;소설|名词|小说;만화|名词|漫画;웹툰|名词|网络漫画;이야기|名词|故事、话;얘기|名词|故事、话（口语）;썰|名词|故事、段子（网络语）;썰보따리|名词|故事包袱、话匣子;썰보다리|名词|故事包袱（转写变体）|썰보따리;소문|名词|传闻;비밀|名词|秘密;진실|名词|真相;거짓말|名词|谎话;농담|名词|玩笑;장난|名词|玩笑、恶作剧;장난치다|动词|开玩笑、逗;웃음|名词|笑声、笑;미소|名词|微笑;눈물|名词|眼泪;울음|名词|哭声;표정|名词|表情;목소리|名词|声音、嗓音;소리|名词|声音;음성|名词|语音;발음|名词|发音;억양|名词|语调、口音;사투리|名词|方言;언어|名词|语言;한국어|名词|韩语;영어|名词|英语;중국어|名词|中文;일본어|名词|日语;단어|名词|单词;문장|名词|句子;문법|名词|语法;의미|名词|意思;뜻|名词|意思、含义;번역|名词|翻译;통역|名词|口译;설명|名词|说明、解释;설명하다|动词|说明、解释;해석|名词|解析、解读;분석|名词|分析;이해|名词|理解;이해하다|动词|理解;오해|名词|误会;착각|名词|错觉、误以为;기억|名词|记忆;기억하다|动词|记得;기억나다|动词|想起来;추억|名词|回忆;생각|名词|想法、想;생각하다|动词|想、思考;생각나다|动词|想起来;느낌|名词|感觉;기분|名词|心情;감정|名词|感情;감동|名词|感动;감동하다|动词|感动;감동적|冠形词|感人的;감사|名词|感谢;감사하다|动词/形容词|感谢;고맙다|形容词|感谢、谢谢;미안하다|形容词|抱歉、对不起;죄송하다|形容词|抱歉（更正式）;실례|名词|失礼;부탁|名词|拜托、请求;부탁하다|动词|拜托;요청|名词|请求;허락|名词|许可;허락하다|动词|允许;금지|名词|禁止;규칙|名词|规则;약속|名词|约定、承诺;약속하다|动词|约定;계획|名词|计划;계획하다|动词|计划;예정|名词|预定、计划;일정|名词|日程;스케줄|名词|行程、日程;준비|名词|准备;준비하다|动词|准备;준비되다|动词|准备好;연습|名词|练习;연습하다|动词|练习;연습실|名词|练习室;녹음실|名词|录音室;작업실|名词|工作室;스튜디오|名词|工作室、摄影棚;촬영|名词|拍摄;촬영하다|动词|拍摄;화보|名词|画报;포스터|名词|海报;티저|名词|预告;예고|名词|预告;예고편|名词|预告片;뮤직비디오|名词|MV;뮤비|名词|MV（缩略）;콘텐츠|名词|内容;컨텐츠|名词|内容（变体）;브이로그|名词|Vlog;챌린지|名词|挑战（短视频）;커버|名词|翻唱、翻跳;라이브방송|名词|直播;소통|名词|沟通、互动;소통하다|动词|沟通;응원|名词|应援;응원하다|动词|应援、加油;응원봉|名词|应援棒;굿즈|名词|周边;포토카드|名词|小卡;포카|名词|小卡（缩略）;엽서|名词|明信片;달력|名词|日历;다이어리|名词|日记本;편지|名词|信;손편지|名词|手写信;메시지|名词|消息;문자|名词|短信、文字;전화|名词|电话;전화하다|动词|打电话;통화|名词|通话;통화하다|动词|通话;연락|名词|联系;연락하다|动词|联系;답장|名词|回复;답장하다|动词|回复;초대|名词|邀请;초대하다|动词|邀请;만남|名词|相遇、见面;약속장소|名词|约定地点;장소|名词|地点;주소|名词|地址;위치|名词|位置;방향|名词|方向;지도|名词|地图;길찾기|名词|导航、找路;지하철|名词|地铁;버스|名词|公交车;택시|名词|出租车;기차|名词|火车;비행기|名词|飞机;공항|名词|机场;역|名词|车站;정류장|名词|车站（公交）;차량|名词|车辆;운전|名词|驾驶;운전하다|动词|开车;교통|名词|交通;여행|名词|旅行;여행하다|动词|旅行;관광|名词|观光;숙소|名词|住宿;예약|名词|预约;예약하다|动词|预约;티켓|名词|票;표|名词|票、表;좌석|名词|座位;자리|名词|位置、座位;입장|名词|入场;입장권|名词|入场券;퇴장|名词|退场;줄|名词|队、线;순서|名词|顺序;차례|名词|顺序、轮次;번호|名词|号码;숫자|名词|数字;수|依存名词|可能、办法、数;개수|名词|个数;양|名词|量;정도|名词|程度、大概;만큼|依存名词|像…一样、到…程度;대로|依存名词|按照、照着;때|名词|时候;경우|名词|情况、场合;상황|名词|情况、状况;상태|名词|状态;모습|名词|样子、模样;모양|名词|形状、样子;형태|名词|形态;종류|名词|种类;타입|名词|类型;스타일|名词|风格;분위기|名词|氛围;느낌|名词|感觉;인상|名词|印象;이미지|名词|形象、印象;캐릭터|名词|角色、性格;성격|名词|性格;성향|名词|倾向、性情;취향|名词|喜好、品味;취미|名词|爱好;특기|名词|特长;재능|名词|才能;실력|名词|实力;능력|名词|能力;노력|名词|努力;노력하다|动词|努力;열정|名词|热情;자신감|名词|自信;자신|名词|自己、自信;용기|名词|勇气;희망|名词|希望;꿈|名词|梦、梦想;목표|名词|目标;성공|名词|成功;성공하다|动词|成功;실패|名词|失败;실패하다|动词|失败;도전|名词|挑战;도전하다|动词|挑战;기회|名词|机会;위기|名词|危机;문제점|名词|问题点;해결|名词|解决;해결하다|动词|解决;방법|名词|方法;방식|名词|方式;과정|名词|过程;결과|名词|结果;원인|名词|原因;이유|名词|理由;목적|名词|目的;의미|名词|意义;가치|名词|价值;효과|名词|效果;영향|名词|影响;변화|名词|变化;변화하다|动词|变化;발전|名词|发展;성장|名词|成长;성장하다|动词|成长;향상|名词|提高;개선|名词|改善;완성|名词|完成;완성하다|动词|完成;완벽|名词|完美;완벽하다|形容词|完美;최선|名词|尽力、最好;최선을다하다|动词|尽全力;열심히다|形容词|努力（变体）;\n하다|动词|做;되다|动词|成为、可以、行;이다|动词|是;있다|形容词/动词|有、在;없다|形容词|没有、不在;가다|动词|去;오다|动词|来;돌아가다|动词|回去、返回;돌아오다|动词|回来;나가다|动词|出去;나오다|动词|出来、出现;들어가다|动词|进去;들어오다|动词|进来;올라가다|动词|上去;올라오다|动词|上来;내려가다|动词|下去;내려오다|动词|下来;지나가다|动词|经过、路过;건너가다|动词|过去、渡过;따라가다|动词|跟去、跟随;따라오다|动词|跟来;데려가다|动词|带走、领去;데려오다|动词|带来、领来;가져가다|动词|拿走;가져오다|动词|拿来;가지다|动词|拿着、拥有;갖다|动词|拿、拥有（缩略）;들다|动词|拿起、举、（味道）合;놓다|动词|放下、放置;두다|动词|放、留;넣다|动词|放进、加入;빼다|动词|抽出、去掉、除去;꺼내다|动词|拿出来;집다|动词|拿起、夹;잡다|动词|抓、握、定;붙잡다|动词|抓住;놓치다|动词|错过、放走;찾다|动词|找;찾아가다|动词|找去、拜访;찾아오다|动词|找来;찾아보다|动词|查找、查查看;발견하다|动词|发现;알다|动词|知道、认识;모르다|动词|不知道;알아보다|动词|打听、查明;알아채다|动词|察觉;깨닫다|动词|领悟、意识到;느끼다|动词|感觉;보이다|动词|看得见、显得;들리다|动词|听得见;보다|动词|看;쳐다보다|动词|盯着看;바라보다|动词|望着、期待;돌아보다|动词|回头看、回顾;살펴보다|动词|查看、打量;둘러보다|动词|环顾、参观;엿보다|动词|偷看;듣다|动词|听;말하다|动词|说;이야기하다|动词|谈话、讲故事;얘기하다|动词|聊天、说;대화하다|动词|对话;묻다|动词|问;물어보다|动词|问问看;대답하다|动词|回答;답하다|动词|回答;설명하다|动词|说明;소개하다|动词|介绍;인사하다|动词|打招呼;부르다|动词|叫、唱、称呼;외치다|动词|喊叫;소리치다|动词|大喊;속삭이다|动词|耳语;중얼거리다|动词|嘀咕;읽다|动词|读;쓰다|动词|写、用、戴（帽子/眼镜）;적다|动词|记下、写下;그리다|动词|画、想念;지우다|动词|擦掉、删除;고치다|动词|修改、修理;바꾸다|动词|换、改变;바뀌다|动词|被换、改变;만들다|动词|做、制作;짓다|动词|建造、做（饭/表情）;세우다|动词|建立、竖起、制定;열다|动词|打开、开办;닫다|动词|关上;켜다|动词|打开（电器）、点燃;끄다|动词|关掉（电器）、熄灭;시작하다|动词|开始;시작되다|动词|开始（被动）;끝나다|动词|结束;끝내다|动词|结束、完成;마치다|动词|结束、完成;계속하다|动词|继续;계속되다|动词|持续;멈추다|动词|停下;그만하다|动词|停止、不做了;그만두다|动词|辞掉、停止;쉬다|动词|休息;놀다|动词|玩;즐기다|动词|享受;즐겁다|形容词|愉快;웃다|动词|笑;울다|动词|哭;웃기다|形容词|好笑;재미있다|形容词|有趣;재미없다|形容词|没意思;재밌다|形容词|有趣（缩略）;심심하다|形容词|无聊;지루하다|形容词|无聊、乏味;신나다|动词|兴奋、来劲;신난다|动词|兴奋（活用形）;흥미롭다|形容词|有意思;흥미|名词|兴趣;궁금하다|形容词|好奇、想知道;궁금|名词|好奇;먹다|动词|吃;마시다|动词|喝;삼키다|动词|吞;씹다|动词|嚼;맛보다|动词|尝;요리하다|动词|做饭;요리|名词|料理、菜;굽다|动词|烤;튀기다|动词|炸;볶다|动词|炒;끓이다|动词|煮、烧开;삶다|动词|煮;찌다|动词|蒸;자르다|动词|切、剪;썰다|动词|切;다듬다|动词|修整;입다|动词|穿;벗다|动词|脱;신다|动词|穿（鞋袜）;쓰다|动词|戴（帽子）;끼다|动词|戴（戒指/手套）、夹;매다|动词|系、绑;풀다|动词|解开、解决;묶다|动词|绑、扎;감다|动词|缠、闭（眼）、洗（头）;씻다|动词|洗;닦다|动词|擦、刷;빨다|动词|洗（衣服）、吸;말리다|动词|晾干、阻止;젖다|动词|湿;마르다|动词|干、瘦;자다|动词|睡觉;잠들다|动词|入睡;깨다|动词|醒、打破;일어나다|动词|起床、起来、发生;눕다|动词|躺下;앉다|动词|坐;서다|动词|站;걷다|动词|走;뛰다|动词|跑、跳;달리다|动词|跑;점프하다|动词|跳;날다|动词|飞;헤엄치다|动词|游泳;수영하다|动词|游泳;춤추다|动词|跳舞;노래하다|动词|唱歌;부르다|动词|唱、叫;연주하다|动词|演奏;치다|动词|打、弹、敲;두드리다|动词|敲打;때리다|动词|打;맞다|动词|挨打、被打中;던지다|动词|扔;받다|动词|收到、接受;주다|动词|给;드리다|动词|给（敬语）;보내다|动词|送、寄、度过（时间）;전하다|动词|传达;전달하다|动词|传达、转交;알리다|动词|告知、通知;알려주다|动词|告诉;가르치다|动词|教;배우다|动词|学;익히다|动词|掌握、熟悉;외우다|动词|背诵、记住;기억하다|动词|记得;잊다|动词|忘记;잊어버리다|动词|忘掉;까먹다|动词|忘掉（口语）;떠올리다|动词|想起;떠오르다|动词|浮现、想起;생각나다|动词|想起来;상상하다|动词|想象;상상|名词|想象;기대하다|动词|期待;기대|名词|期待;기대되다|动词|令人期待;바라다|动词|希望;원하다|动词|想要;소원|名词|愿望;소원하다|动词|许愿;빌다|动词|祈求、许愿;기도하다|动词|祈祷;응원하다|动词|应援;축하하다|动词|祝贺;축하|名词|祝贺;환영하다|动词|欢迎;환영|名词|欢迎;초대하다|动词|邀请;만나다|动词|见面、遇见;만나보다|动词|见见看;헤어지다|动词|分开、分手;떠나다|动词|离开;남다|动词|剩下、留下;남기다|动词|留下;머무르다|动词|停留;머물다|动词|停留;기다리다|动词|等待;기다려주다|动词|等一下（拜托）;참다|动词|忍耐;견디다|动词|忍受、坚持;버티다|动词|坚持、撑住;포기하다|动词|放弃;포기|名词|放弃;이루다|动词|实现、达成;이뤄지다|动词|实现;달성하다|动词|达成;얻다|动词|得到;얻어내다|动词|争取到;잃다|动词|失去;잃어버리다|动词|弄丢;버리다|动词|扔掉;버려지다|动词|被抛弃;줍다|动词|捡;모으다|动词|收集、聚集;모이다|动词|聚集;흩어지다|动词|散开;나누다|动词|分、分享;나눠주다|动词|分给;공유하다|动词|分享;공유|名词|分享;올리다|动词|上传、抬起、涨;올라가다|动词|上去、上涨;내리다|动词|下、降、下载;내려받다|动词|下载;다운로드하다|动词|下载;업로드하다|动词|上传;게시하다|动词|发布;작성하다|动词|撰写;작성|名词|撰写;수정하다|动词|修改;삭제하다|动词|删除;저장하다|动词|保存;저장|名词|保存;복사하다|动词|复制;붙여넣다|动词|粘贴;클릭하다|动词|点击;누르다|动词|按、压;터치하다|动词|触摸、点击;스크롤하다|动词|滚动;검색하다|动词|搜索;검색|名词|搜索;확인하다|动词|确认;확인|名词|确认;체크하다|动词|检查、确认;점검하다|动词|检查;검사하다|动词|检查、检验;조사하다|动词|调查;연구하다|动词|研究;분석하다|动词|分析;비교하다|动词|比较;비교|名词|比较;평가하다|动词|评价;판단하다|动词|判断;결정하다|动词|决定;결정|名词|决定;선택하다|动词|选择;선택|名词|选择;고르다|动词|挑选;뽑다|动词|抽、选拔、拔;정하다|动词|定、决定;정해지다|动词|被定下来;약속하다|动词|约定;계획하다|动词|计划;준비하다|动词|准备;마련하다|动词|准备、筹备;챙기다|动词|收拾、照顾、照顾;챙겨주다|动词|照顾、备好给;도와주다|动词|帮忙;돕다|动词|帮;지원하다|动词|支持、申请;지원|名词|支持、申请;후원하다|动词|赞助、支持;지지하다|动词|支持;반대하다|动词|反对;찬성하다|动词|赞成;동의하다|动词|同意;동의|名词|同意;거절하다|动词|拒绝;거절|名词|拒绝;허락하다|动词|允许;금지하다|动词|禁止;막다|动词|阻挡、阻止;막히다|动词|堵住;피하다|动词|避开;도망가다|动词|逃跑;숨다|动词|躲藏;숨기다|动词|隐藏;드러나다|动词|显露;나타나다|动词|出现;사라지다|动词|消失;생기다|动词|产生、长（痘）、发生;생겨나다|动词|产生;일어나다|动词|发生、起床;발생하다|动词|发生;벌어지다|动词|发生、展开;진행되다|动词|进行;진행하다|动词|进行、主持;진행|名词|进行;참여하다|动词|参与;참가하다|动词|参加;참석하다|动词|出席;함께하다|动词|一起做、陪伴;동행하다|动词|同行;따라하다|动词|模仿、跟做;흉내내다|动词|模仿;연기하다|动词|演戏;연기|名词|演技;출연하다|动词|出演;출연|名词|出演;등장하다|动词|登场;등장|名词|登场;퇴장하다|动词|退场;입장하다|动词|入场;공연하다|动词|演出;노래부르다|动词|唱歌;랩하다|动词|说唱;랩|名词|说唱;춤추다|动词|跳舞;연습하다|动词|练习;리허설하다|动词|彩排;리허설|名词|彩排;녹화하다|动词|录制;녹음하다|动词|录音;촬영하다|动词|拍摄;편집하다|动词|剪辑;공개하다|动词|公开;공개|名词|公开;발표하다|动词|发表、公布;발표|名词|发表;발매하다|动词|发行;발매|名词|发行;출시하다|动词|上市、推出;출시|名词|上市、推出;데뷔하다|动词|出道;컴백하다|动词|回归;활동하다|动词|活动;활동|名词|活动;홍보하다|动词|宣传;홍보|名词|宣传;광고하다|动词|做广告;광고|名词|广告;인터뷰하다|动词|采访;질문하다|动词|提问;답변하다|动词|回答;반응하다|动词|反应;반응|名词|反应;대응하다|动词|应对;대처하다|动词|应对;해결하다|动词|解决;처리하다|动词|处理;관리하다|动词|管理;운영하다|动词|运营;경영하다|动词|经营;일하다|动词|工作;근무하다|动词|工作、上班;출근하다|动词|上班;퇴근하다|动词|下班;야근하다|动词|加班;휴식하다|动词|休息;휴식|名词|休息;여행하다|动词|旅行;이동하다|动词|移动;이동|名词|移动;출발하다|动词|出发;출발|名词|出发;도착하다|动词|到达;도착|名词|到达;탑승하다|动词|登机、上车;내리다|动词|下车、下来;타다|动词|乘坐、烧、（咖啡）冲;운전하다|动词|开车;주차하다|动词|停车;걷다|动词|走;뛰어가다|动词|跑去;뛰어오다|动词|跑来;기어가다|动词|爬去;기어오다|动词|爬来;오르다|动词|登上、上升;내려오다|动词|下来;떨어지다|动词|掉落、下降;떨어뜨리다|动词|弄掉;넘어지다|动词|摔倒;미끄러지다|动词|滑倒;부딪히다|动词|撞上;부딪치다|动词|碰撞;다치다|动词|受伤;다치게하다|动词|弄伤;아프다|形容词|疼;낫다|动词/形容词|痊愈、更好;회복하다|动词|恢复;회복|名词|恢复;치료하다|动词|治疗;치료|名词|治疗;수술하다|动词|做手术;수술|名词|手术;입원하다|动词|住院;퇴원하다|动词|出院;죽다|动词|死;살다|动词|活、住;살아가다|动词|活下去;태어나다|动词|出生;자라다|动词|成长、长大;크다|形容词/动词|大、长大;키우다|动词|养育、养大;기르다|动词|养、培养;돌보다|动词|照顾;보살피다|动词|照料;지키다|动词|守护、遵守;보호하다|动词|保护;보호|名词|保护;안전하다|形容词|安全;위험하다|形容词|危险;위험|名词|危险;조심하다|动词|小心;주의하다|动词|注意;주의|名词|注意;집중하다|动词|集中;집중|名词|集中;몰입하다|动词|沉浸;빠지다|动词|陷入、 빠져、漏掉;빠져들다|动词|沉迷、陷入;중독되다|动词|上瘾;좋아하게되다|动词|变得喜欢;싫어하게되다|动词|变得讨厌;익숙해지다|动词|变得熟悉;익숙하다|形容词|熟悉;낯설다|形容词|陌生;새롭다|形容词|新;오래되다|动词|很久了、陈旧;오래|副词|久、长时间;오래전|名词|很久以前;한참동안|副词|好一阵子;잠깐동안|副词|短暂地;순간|名词|瞬间;순간적으로|副词|瞬间地;갑작스럽다|形容词|突然;급하다|形容词|急;급히|副词|急忙地;서두르다|动词|赶忙;늦다|形容词/动词|晚、迟到;늦어지다|动词|变晚;이르다|形容词/动词|早、说、达到;빠르다|形容词|快;느리다|形容词|慢;가깝다|形容词|近;멀다|形容词|远;깊다|形容词|深;얕다|形容词|浅;높다|形容词|高;낮다|形容词|低;넓다|形容词|宽;좁다|形容词|窄;길다|形容词|长;짧다|形容词|短;굵다|形容词|粗;가늘다|形容词|细;두껍다|形容词|厚;얇다|形容词|薄;무겁다|形容词|重;가볍다|形容词|轻;단단하다|形容词|坚硬、结实;부드럽다|形容词|柔软、温柔;딱딱하다|形容词|硬;말랑하다|形容词|软乎乎;촉촉하다|形容词|湿润;건조하다|形容词|干燥;미끄럽다|形容词|滑;거칠다|形容词|粗糙;매끄럽다|形容词|光滑;밝다|形容词|明亮;어둡다|形容词|黑暗;환하다|形容词|明亮;캄캄하다|形容词|漆黑;투명하다|形容词|透明;선명하다|形容词|鲜明;흐리다|形容词|模糊、阴;맑다|形容词|清澈、晴朗;깨끗하다|形容词|干净;더럽다|形容词|脏;지저분하다|形容词|凌乱、脏;깔끔하다|形容词|整洁、利落;단정하다|形容词|端庄、整齐;예쁘다|形容词|漂亮;아름답다|形容词|美丽;멋있다|形容词|帅、有型;멋지다|形容词|帅、 멋;잘생기다|动词|长得帅;귀엽다|形容词|可爱;사랑스럽다|形容词|可爱、惹人爱;매력적|冠形词|有魅力的;매력|名词|魅力;섹시하다|形容词|性感;청순하다|形容词|清纯;순수하다|形容词|纯真;순진하다|形容词|天真;똑똑하다|形容词|聪明;영리하다|形容词|机灵;현명하다|形容词|明智;바보|名词|傻瓜;바보같다|形容词|像傻瓜一样;멍청하다|形容词|笨;어리석다|形容词|愚蠢;착하다|形容词|善良、乖;친절하다|形容词|亲切;다정하다|形容词|多情、温柔;상냥하다|形容词|和蔼;온순하다|形容词|温顺;순하다|形容词|温顺、淡;강하다|形容词|强;약하다|形容词|弱;세다|形容词|强、猛;여리다|形容词|柔弱、嫩;튼튼하다|形容词|结实;건강하다|形容词|健康;씩씩하다|形容词|健壮、健壮;활발하다|形容词|活泼;활기차다|形容词|有活力;에너지|名词|能量;열정적|冠形词|热情的;적극적|冠形词|积极的;소극적|冠形词|消极的;긍정적|冠形词|积极正面的;부정적|冠形词|负面的;낙관적|冠形词|乐观的;비관적|冠形词|悲观的;현실적|冠形词|现实的;이상적|冠形词|理想的;논리적|冠形词|逻辑的;감성적|冠形词|感性的;감성|名词|感性、氛围感;이성적|冠形词|理性的;솔직하다|形容词|坦率;정직하다|形容词|正直;거짓|名词|虚假;진심|名词|真心;진심이다|形容词|真心的;진지하다|形容词|认真、严肃;진지|名词|认真;장난스럽다|形容词|调皮;개구쟁이|名词|调皮鬼;귀찮다|形容词|麻烦、懒得;귀찮아하다|动词|嫌麻烦;성가시다|形容词|烦人;번거롭다|形容词|繁琐;복잡하다|形容词|复杂;단순하다|形容词|简单;간단하다|形容词|简单;쉽다|形容词|容易;어렵다|形容词|难;힘들다|形容词|累、艰难;힘|名词|力气;고생하다|动词|吃苦、辛苦;고생|名词|辛苦;수고하다|动词|辛苦（劳作）;수고|名词|辛劳;수고많다|形容词|辛苦了;고맙다|形容词|感谢;감사하다|形容词|感谢;미안하다|形容词|抱歉;죄송하다|形容词|抱歉;괜찮다|形容词|没关系、还行;괜찮아|形容词|没关系（随意）;상관없다|形容词|无所谓;문제없다|形容词|没问题;문제|名词|问题;다행이다|形容词|幸亏;불행하다|形容词|不幸;행복하다|形容词|幸福;즐겁다|形容词|愉快;기쁘다|形容词|高兴;기쁘|形容词|高兴（词干）;슬프다|形容词|悲伤;우울하다|形容词|忧郁;외롭다|形容词|孤独;쓸쓸하다|形容词|寂寞;허전하다|形容词|空落落;답답하다|形容词|憋闷憋闷;속상하다|形容词|难过、伤心;서운하다|形容词|委屈、失落;섭섭하다|形容词|遗憾、舍不得;아쉽다|形容词|可惜、遗憾;아깝다|形容词|可惜;후회하다|动词|后悔;후회|名词|后悔;후회되다|动词|感到后悔;부럽다|形容词|羡慕;부러워하다|动词|羡慕;질투하다|动词|嫉妒;질투|名词|嫉妒;샘나다|动词|嫉妒;화나다|动词|生气;화내다|动词|发火;짜증나다|动词|烦躁;짜증내다|动词|发脾气;열받다|动词|上火、生气;빡치다|动词|气炸（俚语）;어이없다|形容词|无语、荒唐;황당하다|形容词|荒唐;놀랍다|形容词|惊人;놀라다|动词|吃惊;깜짝놀라다|动词|吓一跳;깜짝|副词|吃惊地;당황하다|动词|慌张;당황스럽다|形容词|令人慌张;긴장하다|动词|紧张;긴장|名词|紧张;떨리다|动词|发抖、紧张;떨다|动词|抖;두렵다|形容词|害怕;무섭다|形容词|可怕、害怕;무서워하다|动词|害怕;겁나다|动词|害怕;겁|名词|胆怯;용감하다|形容词|勇敢;대담하다|形容词|大胆;조심스럽다|形容词|小心谨慎;신중하다|形容词|慎重;꼼꼼하다|形容词|细致;세심하다|形容词|细心;섬세하다|形容词|细腻;예민하다|形容词|敏感;민감하다|形容词|敏感;둔하다|形容词|迟钝;느리다|形容词|慢;재빠르다|形容词|敏捷;날렵하다|形容词|敏捷;민첩하다|形容词|敏捷;\n하나|数词|一（固有词）;둘|数词|二;셋|数词|三;넷|数词|四;다섯|数词|五;여섯|数词|六;일곱|数词|七;여덟|数词|八;아홉|数词|九;열|数词|十;열하나|数词|十一;열둘|数词|十二;스물|数词|二十;서른|数词|三十;마흔|数词|四十;쉰|数词|五十;예순|数词|六十;일흔|数词|七十;여든|数词|八十;아흔|数词|九十;백|数词|百;천|数词|千;만|数词|万;억|数词|亿;한|冠形词|一（한 개 一个）;두|冠形词|二;세|冠形词|三;네|冠形词|四;첫|冠形词|第一、最初的;첫번째|名词|第一个;두번째|名词|第二个;세번째|名词|第三个;마지막|名词|最后;일|数词|一（汉字词）;이|数词|二（汉字词）;삼|数词|三（汉字词）;사|数词|四（汉字词）;오|数词|五（汉字词）;육|数词|六（汉字词）;칠|数词|七（汉字词）;팔|数词|八（汉字词）;구|数词|九（汉字词）;십|数词|十（汉字词）;개|依存名词|个（量词）;명|依存名词|名、人（量词）;분|依存名词|位（敬称量词）、分;마리|依存名词|只（动物量词）;권|依存名词|本（书量词）;장|依存名词|张（量词）、章;번|依存名词|次、号;차례|依存名词|次、顺序;살|依存名词|岁;년|依存名词|年;월|依存名词|月;일|依存名词|日、号;주|依存名词|周;시간|依存名词|小时;분|依存名词|分钟;초|依存名词|秒;미터|依存名词|米;킬로|依存名词|公斤、公里;퍼센트|依存名词|百分之;배|依存名词|倍;층|依存名词|层、楼;호|依存名词|号（房号）;잔|依存名词|杯;병|依存名词|瓶;그릇|依存名词|碗;접시|依存名词|盘子;조각|依存名词|片、块;덩어리|依存名词|块、团;뭉치|依存名词|团、束;다발|依存名词|束;송이|依存名词|朵、串;알|依存名词|颗、粒;방울|依存名词|滴;줄|依存名词|行、线、队;줄거리|名词|情节、梗概;페이지|依存名词|页;쪽|依存名词|页、边、方向;면|依存名词|面、方面;부분|名词|部分;부분적으로|副词|部分地;전체|名词|整体、全部;전체적으로|副词|整体上;일부|名词|一部分;반|名词|一半;반반|名词|一半一半;절반|名词|一半;대부분|名词|大部分;소수|名词|少数;다수|名词|多数;소수|名词|少数;정원|专名|祯元/Jungwon（梁祯元，ENHYPEN成员）;양정원|专名|梁祯元;성훈|专名|成训（朴成训，ENHYPEN成员）;박성훈|专名|朴成训;제이|专名|综星/Jay（朴综星，ENHYPEN成员）;박종성|专名|朴综星;제이크|专名|载伦/Jake（沈载伦，ENHYPEN成员）;심재윤|专名|沈载伦;선우|专名|善禹/Sunoo（金善禹，ENHYPEN成员）;김선우|专名|金善禹;니키|专名|西村力/Ni-ki（ENHYPEN成员）;니시무라리키|专名|西村力;희승|专名|李羲承;이희승|专名|李羲承;엔하이픈|专名|ENHYPEN（组合名）;엔진|专名|ENGENE（ENHYPEN粉丝名）;하이브|专名|HYBE（公司）;빌리프랩|专名|BELIFT LAB（公司）;위버스|专名|Weverse（粉丝平台）;엔오클락|专名|EN-O'CLOCK（团综）;엔나잇|专名|EN-NIGHT;다크문|专名|DARK MOON（专辑/世界观）;서울|专名|首尔;부산|专名|釜山;인천|专名|仁川;대구|专名|大邱;광주|专名|光州;대전|专名|大田;울산|专名|蔚山;제주|专名|济州;제주도|专名|济州岛;수원|专名|水原;성남|专名|城南;고양|专名|高阳;용인|专名|龙仁;부천|专名|富川;안산|专名|安山;전주|专名|全州;청주|专名|清州;포항|专名|浦项;창원|专名|昌原;도쿄|专名|东京;오사카|专名|大阪;나고야|专名|名古屋;후쿠오카|专名|福冈;삿포로|专名|札幌;베이징|专名|北京;상하이|专名|上海;타이베이|专名|台北;홍콩|专名|香港;방콕|专名|曼谷;싱가포르|专名|新加坡;자카르타|专名|雅加达;마닐라|专名|马尼拉;쿠알라룸푸르|专名|吉隆坡;시드니|专名|悉尼;멜버른|专名|墨尔本;로스앤젤레스|专名|洛杉矶;뉴욕|专名|纽约;시카고|专名|芝加哥;런던|专名|伦敦;파리|专名|巴黎;베를린|专名|柏林;암스테르담|专名|阿姆斯特丹;밀라노|专名|米兰;토크|名词|谈话、聊（talk）;결산|名词|结算、总结;반기결산|名词|半年总结;결산하다|动词|总结、结算;돌아보다|动词|回顾;되돌아보다|动词|回望、回顾;추억하다|动词|回忆;회상하다|动词|回想;소감|名词|感想;감상|名词|感想、欣赏;인상깊다|形容词|印象深刻;기억에남다|动词|留在记忆里;잊지못하다|动词|忘不了;잊을수없다|形容词|难忘;잊을수없는|冠形词|难忘的;특별한|冠形词|特别的;소중한|冠形词|珍贵的;귀한|冠形词|宝贵的;감사한|冠形词|感激的;행복한|冠形词|幸福的;즐거운|冠形词|愉快的;기쁜|冠形词|高兴的;슬픈|冠形词|悲伤的;힘든|冠形词|辛苦的、艰难的;어려운|冠形词|困难的;쉬운|冠形词|容易的;재미있는|冠形词|有趣的;재밌는|冠形词|有趣的;맛있는|冠形词|好吃的;예쁜|冠形词|漂亮的;귀여운|冠形词|可爱的;멋있는|冠形词|帅气的;잘생긴|冠形词|长得帅的;큰|冠形词|大的;작은|冠形词|小的;많은|冠形词|多的;적은|冠形词|少的;새로운|冠形词|新的;오래된|冠形词|旧的、老牌的;젊은|冠形词|年轻的;늙은|冠形词|年老的;빠른|冠形词|快的;느린|冠形词|慢的;높은|冠形词|高的;낮은|冠形词|低的;긴|冠形词|长的;짧은|冠形词|短的;넓은|冠形词|宽的;좁은|冠形词|窄的;깊은|冠形词|深的;얕은|冠形词|浅的;밝은|冠形词|明亮的;어두운|冠形词|黑暗的;따뜻한|冠形词|温暖的;차가운|冠形词|冰冷的;뜨거운|冠形词|烫的、火热的;시원한|冠形词|凉爽的;조용한|冠形词|安静的;시끄러운|冠形词|吵闹的;잔잔한|冠形词|平静的、安稳的;편한|冠形词|舒服的;불편한|冠形词|不舒服的;편안한|冠形词|舒适的;안전한|冠形词|安全的;위험한|冠形词|危险的;중요한|冠形词|重要的;필요한|冠形词|需要的;가능한|冠形词|可能的;불가능한|冠形词|不可能的;다양한|冠形词|多样的;특별한|冠形词|特别的;평범한|冠形词|平凡的;일반적인|冠形词|一般的;보통의|冠形词|普通的;유명한|冠形词|有名的;인기있는|冠形词|有人气的;확실한|冠形词|确切的;분명한|冠形词|分明的;당연한|冠形词|理所当然的;자연스러운|冠形词|自然的;어색한|冠形词|尴尬的;익숙한|冠形词|熟悉的;낯선|冠形词|陌生的;비슷한|冠形词|相似的;같은|冠形词|相同的;다른|冠形词|不同的、别的;틀린|冠形词|错的;맞는|冠形词|对的、合适的;옳은|冠形词|正确的;바른|冠形词|端正的、正确的;좋은|冠形词|好的;나쁜|冠形词|坏的;괜찮은|冠形词|不错的;훌륭한|冠形词|优秀的;대단한|冠形词|了不起的;엄청난|冠形词|巨大的、惊人的;굉장한|冠形词|非常的、了不起的;놀라운|冠形词|惊人的;신기한|冠形词|神奇的;신기하다|形容词|神奇;이상한|冠形词|奇怪的;이상하다|形容词|奇怪;특이한|冠形词|独特的;특이하다|形容词|独特;독특한|冠形词|独特的;독특하다|形容词|独特;평범하다|形容词|平凡;흔한|冠形词|常见的;흔하다|形容词|常见;드문|冠形词|罕见的;드물다|形容词|罕见;귀하다|形容词|珍贵;흔치않다|形容词|不常见;거|依存名词|东西、事（것的口语）;게|代词|那个（것이的缩略）;걸|代词|那个（것을的缩略）;건|代词|那个（것은的缩略）;거야|动词|是…（것이야的缩略）;거예요|动词|是…（것이에요的缩略）;거든|连接词尾|因为、其实（解释）;거든요|连接词尾|因为呢;잖아|词尾|不是…嘛（提醒）;잖아요|词尾|不是…嘛;네|感叹词|是的、呢;네요|词尾|…呢（感叹/发现）;군요|词尾|原来…啊;구나|词尾|原来…啊（随意）;지요|词尾|…吧（确认）;죠|词尾|…吧（지요缩略）;나요|词尾|…吗（礼貌疑问）;인가요|词尾|是…吗;은가요|词尾|…吗;는가요|词尾|…吗;을까요|词尾|…好吗、会…吗;ㄹ까요|词尾|…好吗;을게요|词尾|我会…（承诺）;ㄹ게요|词尾|我会…;을래요|词尾|想…、要…吗;ㄹ래요|词尾|想…;을걸요|词尾|早知道…、大概…;ㄹ걸요|词尾|大概…;을텐데|词尾|本会…的、应该…;ㄹ텐데|词尾|应该…;세요|词尾|请…（敬语）;십시오|词尾|请…（正式敬语）;합시다|词尾|让我们…吧;하자|词尾|让我们…吧（随意）;해요|动词|做（礼貌）;해|动词|做（随意）;했어요|动词|做了（礼貌过去）;했어|动词|做了（随意过去）;합니다|动词|做（正式）;했습니다|动词|做了（正式过去）;해요|动词|做;돼요|动词|可以、行（礼貌）;돼|动词|可以、行（随意）;됐어요|动词|好了、完成了;됐어|动词|好了、算了;좋아요|形容词|好、喜欢（礼貌）;좋아|形容词/动词|好、喜欢（随意）;좋네요|形容词|真好呢;좋겠다|形容词|真好、羡慕;좋겠어요|形容词|真好;싫어요|形容词|讨厌、不要;싫어|形容词|讨厌;괜찮아요|形容词|没关系;괜찮아|形容词|没关系;맞아요|形容词|对、没错;맞아|形容词|对;아니에요|动词|不是;아니야|动词|不是（随意）;아닙니다|动词|不是（正式）;이에요|动词|是（礼貌）;예요|动词|是（礼貌）;이야|动词|是（随意）;야|感叹词/词尾|喂、是…（随意）;입니다|动词|是（正式）;있어요|形容词|有、在（礼貌）;있어|形容词|有、在;없어요|形容词|没有;없어|形容词|没有;있네요|形容词|有呢;없네요|形容词|没有呢;알아요|动词|知道;알아|动词|知道;몰라요|动词|不知道;몰라|动词|不知道;알겠어요|动词|知道了;알겠어|动词|知道了;모르겠어요|动词|不知道、不清楚;모르겠어|动词|不知道;그래요|形容词|是吗、好吧;그래|感叹词|好、对、是吗;그렇죠|感叹词|对吧;그렇지|感叹词|对吧;그렇네요|形容词|是这样呢;그렇구나|形容词|原来如此;그렇습니다|形容词|是这样的（正式）;이렇다|形容词|这样;그렇다|形容词|那样;저렇다|形容词|那样（远）;어떻다|形容词|怎么样;어때요|形容词|怎么样（礼貌）;어때|形容词|怎么样;어떤가요|形容词|怎么样;어떠세요|形容词|您觉得怎么样;어떠신가요|形容词|您觉得怎么样;감사합니다|动词|谢谢（正式）;감사해요|动词|谢谢;고마워요|形容词|谢谢;고마워|形容词|谢谢（随意）;죄송합니다|形容词|对不起（正式）;죄송해요|形容词|对不起;미안해요|形容词|对不起;미안해|形容词|对不起（随意）;미안|形容词|抱歉（随意）;안녕하세요|感叹词|你好（礼貌）;안녕|感叹词|你好、再见（随意）;안녕히가세요|感叹词|再见（送人）;안녕히계세요|感叹词|再见（留人）;잘가요|感叹词|再见（走好）;잘가|感叹词|再见;잘자요|感叹词|晚安;잘자|感叹词|晚安;굿나잇|感叹词|晚安（good night）;굿모닝|感叹词|早安;하이|感叹词|嗨;헬로|感叹词|hello;바이|感叹词|拜拜;바이바이|感叹词|拜拜;축하해요|动词|恭喜;축하해|动词|恭喜;축하드립니다|动词|恭喜（正式）;생일축하해요|动词|生日快乐;수고했어요|动词|辛苦了;수고하셨습니다|动词|辛苦了（正式）;수고많으셨어요|形容词|辛苦了;고생했어요|动词|辛苦了;고생많았어요|形容词|辛苦了;힘내세요|动词|加油;힘내|动词|加油;파이팅|感叹词|加油（fighting）;화이팅|感叹词|加油;아자아자|感叹词|加油加油;잘했어요|动词|做得好;잘했어|动词|做得好;잘한다|动词|做得好;잘하네|动词|做得好呢;대단해요|形容词|了不起;대단하다|形容词|了不起;대단하네|形容词|真了不起;멋져요|形容词|好帅;멋지다|形容词|帅;멋있다|形容词|帅、有型;예뻐요|形容词|漂亮;예쁘다|形容词|漂亮;귀여워요|形容词|可爱;귀엽다|形容词|可爱;잘생겼어요|动词|长得帅;잘생겼다|动词|长得帅;사랑해요|动词|我爱你;사랑해|动词|我爱你;사랑합니다|动词|我爱你（正式）;좋아해요|动词|喜欢;좋아해|动词|喜欢;보고싶어요|形容词|想见你、想你;보고싶어|形容词|想你;보고싶다|形容词|想见;그리워요|形容词|想念;그립다|形容词|想念;기다려요|动词|等;기다려|动词|等一下;기다려주세요|动词|请等一下;기다려줘|动词|等我一下;잠깐만요|感叹词|等一下（礼貌）;잠깐만|感叹词|等一下;잠시만요|感叹词|请稍等;이리|副词|这边、过来;이리와|动词|过来;이리오세요|动词|请过来;저리|副词|那边;저리가|动词|走开、去那边;가세요|动词|请走、去吧;오세요|动词|请来、欢迎;어서오세요|感叹词|欢迎光临;어서와|感叹词|欢迎来;잘왔어요|动词|来得好、欢迎;잘왔다|动词|欢迎;반갑습니다|形容词|很高兴见到你;반가워요|形容词|很高兴见到你;반갑다|形容词|高兴见到;반가워|形容词|见到你真高兴;오랜만이에요|名词|好久不见;오랜만|名词|久违;오랜만에|副词|时隔很久;오랜만이다|形容词|好久不见;처음뵙겠습니다|动词|初次见面（正式）;잘부탁드립니다|动词|请多关照（正式）;잘부탁해요|动词|请多关照;잘부탁해|动词|拜托了;부탁해요|动词|拜托了;부탁해|动词|拜托;부탁드립니다|动词|拜托（正式）;도와주세요|动词|请帮帮我;도와줘|动词|帮帮我;살려주세요|动词|救救我;살려줘|动词|救我;조심하세요|动词|小心;조심해|动词|小心;주의하세요|动词|注意;천천히하세요|动词|慢慢来;천천히해|动词|慢慢来;빨리하세요|动词|快点;빨리해|动词|快点;어서하세요|动词|快请;어서해|动词|快做;그만하세요|动词|别做了;그만해|动词|别做了;하지마세요|动词|不要做;하지마|动词|不要做;가지마세요|动词|不要走;가지마|动词|不要走;오지마|动词|不要来;보지마|动词|不要看;듣지마|动词|不要听;말하지마|动词|不要说;울지마세요|动词|不要哭;울지마|动词|不要哭;걱정하지마세요|动词|不要担心;걱정하지마|动词|不要担心;걱정마세요|动词|别担心;걱정마|动词|别担心;신경쓰지마세요|动词|别在意;신경쓰지마|动词|别在意;상관하지마|动词|别管;참견하지마|动词|别插手;놀리지마|动词|别逗我;괴롭히지마|动词|别欺负;때리지마|动词|别打;밀지마|动词|别推;당기지마|动词|别拉;만지지마|动词|别摸;건드리지마|动词|别碰;건들지마|动词|别碰（口语）;\n가지고|动词|拿着；-아/어 가지고 因为/然后（口语连接）;가|动词|去（가다的词干）;와|感叹词/动词|哇；来（오다的-아形）;제|代词|我的、我（谦称）;내가|代词|我（作主语）;네가|代词|你（作主语）;니가|代词|你（作主语，口语）;걔|代词|他/她;쟤|代词|那个孩子/那个人;얘|代词|这个孩子/这个人;걔네|代词|他们;얘네|代词|他们、这些人;쟤네|代词|他们（远处）;우리집|名词|我们家;저희집|名词|我们家（谦称）;너희집|名词|你们家;뭐해|动词|干嘛呢;뭐해요|动词|干嘛呢;뭐하세요|动词|您在干嘛;뭐했어요|动词|干了什么;뭐했어|动词|干了什么;뭐하고|动词|干着什么;뭐하는|冠形词|干什么的;뭐할|冠形词|要干什么的;뭐먹어|动词|吃什么;뭐먹어요|动词|吃什么;뭐먹었어요|动词|吃了什么;뭐먹었어|动词|吃了什么;어디야|疑问词|在哪儿;어디예요|疑问词|在哪儿;어디가요|疑问词|去哪儿;어디가|疑问词|去哪儿;어디서|疑问词|在哪儿、从哪儿;어디에|疑问词|在哪儿;어디로|疑问词|往哪儿;언제야|疑问词|什么时候;언제예요|疑问词|什么时候;언제부터|疑问词|从什么时候;언제까지|疑问词|到什么时候;왜요|疑问词|为什么呢;왜그래|疑问词|为什么这样;왜그래요|疑问词|为什么这样;왜이래|疑问词|为什么这样;왜저래|疑问词|为什么那样;어떻게해|疑问词|怎么办;어떻게해요|疑问词|怎么办;어떡해|疑问词|怎么办;어떡해요|疑问词|怎么办;어떡하지|疑问词|怎么办呢;어떻게하지|疑问词|怎么办呢;어쩌지|疑问词|怎么办;어쩌면|副词|也许、说不定;얼마예요|疑问词|多少钱;얼마야|疑问词|多少钱;몇시|疑问词|几点;몇시예요|疑问词|几点;몇시에|疑问词|几点;몇명|疑问词|几个人;몇개|疑问词|几个;몇번|疑问词|几次、几号;몇살|疑问词|几岁;몇년|疑问词|几年;몇월|疑问词|几月;몇일|疑问词|几日、几天;누구야|疑问词|是谁;누구예요|疑问词|是谁;누구세요|疑问词|您是哪位;누구랑|疑问词|和谁;누구한테|疑问词|给谁;누구에게|疑问词|给谁;누구의|疑问词|谁的;누구꺼|疑问词|谁的（口语）;내꺼|代词|我的（口语）;내것|代词|我的东西;네꺼|代词|你的;니꺼|代词|你的（口语）;우리꺼|代词|我们的;저희꺼|代词|我们的（谦称）;요거|代词|这个（口语）;조거|代词|那个（口语）;고거|代词|那个（口语）;요기|代词|这里（口语）;조기|代词|那里（口语）;여기서|代词|在这里;거기서|代词|在那里;저기서|代词|在那里（远处）;확실하다|形容词|确切、肯定;분명하다|形容词|分明;당연하다|形容词|理所当然;가능|名词|可能;가능하다|形容词|可能;불가능하다|形容词|不可能;다양하다|形容词|多样;비슷하다|形容词|相似;같다|形容词|相同、像;다르다|形容词|不同;틀리다|动词|错、不同;옳다|形容词|正确;바르다|形容词/动词|端正、涂抹;좋다|形容词|好、喜欢;나쁘다|形容词|坏;훌륭하다|形容词|优秀;엄청나다|形容词|巨大、惊人;굉장하다|形容词|非常、了不起;편히|副词|舒服地;가만히|副词|静静地、别动;가만|副词|静静地;얌전히|副词|乖乖地;얌전하다|形容词|乖巧、文静;꼼꼼히|副词|仔细地;높이|名词/副词|高度、高高地;깊이|名词/副词|深度、深深地;길이|名词|长度;넓이|名词|宽度;크기|名词|大小;무게|名词|重量;속도|名词|速度;크리스마스|名词|圣诞节;할로윈|名词|万圣节;발렌타인데이|名词|情人节;화이트데이|名词|白色情人节;추석|名词|中秋节;설날|名词|春节;새해복많이받으세요|感叹词|新年快乐、恭喜发财;메리크리스마스|感叹词|圣诞快乐;해피뉴이어|感叹词|新年快乐;생일축하합니다|动词|生日快乐（正式）;축하합니다|动词|恭喜（正式）;감사합니다|动词|谢谢（正式）;죄송합니다|形容词|对不起（正式）;안녕하십니까|感叹词|大家好（正式）;안녕하십니까|感叹词|大家好;반갑습니다|形容词|很高兴见到你（正式）;처음뵙겠습니다|动词|初次见面;잘부탁드립니다|动词|请多关照;수고하셨습니다|动词|辛苦了（正式）;고생하셨습니다|动词|辛苦了（正式）;힘내세요|动词|加油;파이팅|感叹词|加油;화이팅|感叹词|加油;아자|感叹词|加油;렛츠고|感叹词|出发、走起（let's go）;가자|动词|走吧、出发;가자고|动词|说走吧;가볼까요|动词|去看看好吗;가볼게요|动词|我去看看;가보세요|动词|请去看看;가봐요|动词|去看看吧;가봐|动词|去看看;가봤어요|动词|去过了;가봤어|动词|去过了;와볼까요|动词|来看看好吗;와보세요|动词|请来看看;와봐요|动词|来看看吧;와봐|动词|来看看;와봤어요|动词|来过了;와봤어|动词|来过了;해보자|动词|试试看吧;해볼까요|动词|试试好吗;해볼게요|动词|我试试;해보세요|动词|请试试;해봐요|动词|试试吧;해봐|动词|试试;해봤어요|动词|试过了;해봤어|动词|试过了;먹어볼까요|动词|吃吃看好吗;먹어보세요|动词|请尝尝;먹어봐요|动词|尝尝吧;먹어봐|动词|尝尝;먹어봤어요|动词|吃过了;먹어봤어|动词|吃过了;들어볼까요|动词|听听看好吗;들어보세요|动词|请听听;들어봐요|动词|听听吧;들어봐|动词|听听;들어봤어요|动词|听过了;들어봤어|动词|听过了;봐볼까요|动词|看看好吗;봐보세요|动词|请看看;봐봐요|动词|看看吧;봐봐|动词|看看;봐봤어요|动词|看过了;봐봤어|动词|看过了;읽어볼까요|动词|读读看好吗;읽어보세요|动词|请读读;읽어봐요|动词|读读吧;읽어봐|动词|读读;읽어봤어요|动词|读过了;읽어봤어|动词|读过了;입어볼까요|动词|穿穿看好吗;입어보세요|动词|请穿穿;입어봐요|动词|穿穿吧;입어봐|动词|穿穿;입어봤어요|动词|穿过了;입어봤어|动词|穿过了;신어볼까요|动词|穿穿看好吗（鞋）;신어보세요|动词|请穿穿（鞋）;신어봐요|动词|穿穿吧（鞋）;신어봐|动词|穿穿（鞋）;신어봤어요|动词|穿过了（鞋）;신어봤어|动词|穿过了（鞋）;써볼까요|动词|用用看/戴戴看好吗;써보세요|动词|请用用/戴戴;써봐요|动词|用用吧/戴戴吧;써봐|动词|用用/戴戴;써봤어요|动词|用过了/戴过了;써봤어|动词|用过了/戴过了;만져볼까요|动词|摸摸看好吗;만져보세요|动词|请摸摸;만져봐요|动词|摸摸吧;만져봐|动词|摸摸;만져봤어요|动词|摸过了;만져봤어|动词|摸过了;눌러볼까요|动词|按按看好吗;눌러보세요|动词|请按按;눌러봐요|动词|按按吧;눌러봐|动词|按按;눌러봤어요|动词|按过了;눌러봤어|动词|按过了;열어볼까요|动词|打开看看好吗;열어보세요|动词|请打开看看;열어봐요|动词|打开看看吧;열어봐|动词|打开看看;열어봤어요|动词|打开看过了;열어봤어|动词|打开看过了;닫아볼까요|动词|关上看看好吗;닫아보세요|动词|请关上看看;닫아봐요|动词|关上看看吧;닫아봐|动词|关上看看;닫아봤어요|动词|关上看过了;닫아봤어|动词|关上看过了;켜볼까요|动词|打开看看好吗（电器）;켜보세요|动词|请打开（电器）;켜봐요|动词|打开吧（电器）;켜봐|动词|打开（电器）;켜봤어요|动词|打开过了（电器）;켜봤어|动词|打开过了（电器）;꺼볼까요|动词|关掉看看好吗（电器）;꺼보세요|动词|请关掉（电器）;꺼봐요|动词|关掉吧（电器）;꺼봐|动词|关掉（电器）;꺼봤어요|动词|关掉过了（电器）;꺼봤어|动词|关掉过了（电器）;\n것|依存名词|东西、事;게|代词|那个（것이的缩略）;걸|代词|那个（것을的缩略）;건|代词|那个（것은的缩略）;것들|依存名词|东西们、那些事;추천|名词|推荐;추천하다|动词|推荐;소개|名词|介绍;인사|名词|问候;대응|名词|应对;대처|名词|应对;처리|名词|处理;관리|名词|管理;운영|名词|运营;경영|名词|经营;근무|名词|工作;탑승|名词|登机、上车;주차|名词|停车;피곤하다|形容词|累、疲惫;계시다|动词|在、正在（있다的敬语）;주무시다|动词|睡觉（敬语）;드시다|动词|吃、喝（敬语）;잡수시다|动词|吃（敬语）;말씀하시다|动词|说话（敬语）;말씀|名词|话（敬语）;연세|名词|年纪（敬称）;댁|名词|家（敬称）;진지|名词|饭（敬称）;약주|名词|酒（敬称）;편찮으시다|形容词|不舒服（敬语）;돌아가시다|动词|去世（敬语）、回去（敬语）;지내다|动词|过日子、生活、相处;해주다|动词|做给、帮忙做;가주다|动词|去给、替去;와주다|动词|来给、特意来;봐주다|动词|看给、照顾看;먹어주다|动词|吃给、替吃;사주다|动词|买给;만들어주다|动词|做给、制作给;불러주다|动词|叫给、唱给;찾아주다|动词|找给;골라주다|动词|挑给;정해주다|动词|定给、决定给;알려주다|动词|告诉;도와주다|动词|帮忙;챙겨주다|动词|照顾、备好给;보여주다|动词|给看、展示;들려주다|动词|给听;가르쳐주다|动词|教给;설명해주다|动词|解释给;추천해주다|动词|推荐给;소개해주다|动词|介绍给;연결해주다|动词|连接给、接通;전해가다|动词|传过去;전해오다|动词|传过来;들려오다|动词|传来（声音）;보여오다|动词|显得、看起来;느껴지다|动词|感觉到;생각되다|动词|觉得、被认为;여겨지다|动词|被认为;알려지다|动词|被知晓、闻名;불리다|动词|被叫、被称为;쓰이다|动词|被用、被写;읽히다|动词|被读;먹히다|动词|被吃、吃得下;잡히다|动词|被抓、被定;열리다|动词|被打开、召开;닫히다|动词|被关上;켜지다|动词|被打开（电器）;꺼지다|动词|被关掉、熄灭;켜다|动词|打开（电器）;끄다|动词|关掉（电器）;붙이다|动词|贴上、粘上;붙다|动词|粘、粘上;떨어뜨리다|动词|弄掉;떨어지다|动词|掉落;넘어뜨리다|动词|推倒;넘어지다|动词|摔倒;미끄러뜨리다|动词|弄滑;미끄러지다|动词|滑倒;부딪히다|动词|撞上;부딪치다|动词|碰撞;다치다|动词|受伤;낫다|动词/形容词|痊愈、更好;회복하다|动词|恢复;치료하다|动词|治疗;수술하다|动词|做手术;입원하다|动词|住院;퇴원하다|动词|出院;죽다|动词|死;살다|动词|活、住;태어나다|动词|出生;자라다|动词|成长;키우다|动词|养育;기르다|动词|养、培养;돌보다|动词|照顾;보살피다|动词|照料;지키다|动词|守护、遵守;보호하다|动词|保护;조심하다|动词|小心;주의하다|动词|注意;집중하다|动词|集中;몰입하다|动词|沉浸;빠지다|动词|陷入、漏掉;빠져들다|动词|沉迷;중독되다|动词|上瘾;익숙해지다|动词|变得熟悉;익숙하다|形容词|熟悉;낯설다|形容词|陌生;새롭다|形容词|新;오래되다|动词|很久了、陈旧;순간|名词|瞬间;갑작스럽다|形容词|突然;급하다|形容词|急;급히|副词|急忙地;서두르다|动词|赶忙;늦다|形容词/动词|晚、迟到;늦어지다|动词|变晚;빠르다|形容词|快;느리다|形容词|慢;가깝다|形容词|近;멀다|形容词|远;깊다|形容词|深;얕다|形容词|浅;높다|形容词|高;낮다|形容词|低;넓다|形容词|宽;좁다|形容词|窄;길다|形容词|长;짧다|形容词|短;굵다|形容词|粗;가늘다|形容词|细;두껍다|形容词|厚;얇다|形容词|薄;무겁다|形容词|重;가볍다|形容词|轻;단단하다|形容词|坚硬;부드럽다|形容词|柔软、温柔;딱딱하다|形容词|硬;말랑하다|形容词|软乎乎;촉촉하다|形容词|湿润;건조하다|形容词|干燥;미끄럽다|形容词|滑;거칠다|形容词|粗糙;매끄럽다|形容词|光滑;밝다|形容词|明亮;어둡다|形容词|黑暗;환하다|形容词|明亮;캄캄하다|形容词|漆黑;투명하다|形容词|透明;선명하다|形容词|鲜明;흐리다|形容词|模糊、阴;맑다|形容词|清澈、晴朗;깨끗하다|形容词|干净;더럽다|形容词|脏;지저분하다|形容词|凌乱;깔끔하다|形容词|整洁;단정하다|形容词|端庄;예쁘다|形容词|漂亮;아름답다|形容词|美丽;멋있다|形容词|帅、有型;멋지다|形容词|帅;잘생기다|动词|长得帅;귀엽다|形容词|可爱;사랑스럽다|形容词|可爱、惹人爱;매력|名词|魅力;섹시하다|形容词|性感;청순하다|形容词|清纯;순수하다|形容词|纯真;순진하다|形容词|天真;똑똑하다|形容词|聪明;영리하다|形容词|机灵;현명하다|形容词|明智;바보|名词|傻瓜;멍청하다|形容词|笨;어리석다|形容词|愚蠢;착하다|形容词|善良、乖;친절하다|形容词|亲切;다정하다|形容词|多情、温柔;상냥하다|形容词|和蔼;온순하다|形容词|温顺;순하다|形容词|温顺、淡;강하다|形容词|强;약하다|形容词|弱;세다|形容词|强、猛;여리다|形容词|柔弱;튼튼하다|形容词|结实;씩씩하다|形容词|健壮;활발하다|形容词|活泼;활기차다|形容词|有活力;에너지|名词|能量;솔직하다|形容词|坦率;정직하다|形容词|正直;거짓|名词|虚假;진심|名词|真心;진지하다|形容词|认真;장난스럽다|形容词|调皮;개구쟁이|名词|调皮鬼;귀찮다|形容词|麻烦;성가시다|形容词|烦人;번거롭다|形容词|繁琐;복잡하다|形容词|复杂;단순하다|形容词|简单;간단하다|形容词|简单;쉽다|形容词|容易;어렵다|形容词|难;힘들다|形容词|累、艰难;고생하다|动词|吃苦;수고하다|动词|辛苦;고맙다|形容词|感谢;감사하다|形容词|感谢;미안하다|形容词|抱歉;죄송하다|形容词|抱歉;괜찮다|形容词|没关系;상관없다|形容词|无所谓;문제없다|形容词|没问题;다행이다|形容词|幸亏;불행하다|形容词|不幸;행복하다|形容词|幸福;즐겁다|形容词|愉快;기쁘다|形容词|高兴;슬프다|形容词|悲伤;우울하다|形容词|忧郁;외롭다|形容词|孤独;쓸쓸하다|形容词|寂寞;허전하다|形容词|空落落;답답하다|形容词|憋闷;속상하다|形容词|难过;서운하다|形容词|委屈、失落;섭섭하다|形容词|遗憾;아쉽다|形容词|可惜;아깝다|形容词|可惜;후회하다|动词|后悔;부럽다|形容词|羡慕;질투하다|动词|嫉妒;화나다|动词|生气;화내다|动词|发火;짜증나다|动词|烦躁;짜증내다|动词|发脾气;열받다|动词|上火;빡치다|动词|气炸（俚语）;어이없다|形容词|无语;황당하다|形容词|荒唐;놀랍다|形容词|惊人;놀라다|动词|吃惊;깜짝놀라다|动词|吓一跳;당황하다|动词|慌张;당황스럽다|形容词|令人慌张;긴장하다|动词|紧张;떨리다|动词|发抖、紧张;떨다|动词|抖;두렵다|形容词|害怕;무섭다|形容词|可怕、害怕;무서워하다|动词|害怕;겁나다|动词|害怕;겁|名词|胆怯;용감하다|形容词|勇敢;대담하다|形容词|大胆;조심스럽다|形容词|小心谨慎;신중하다|形容词|慎重;꼼꼼하다|形容词|细致;세심하다|形容词|细心;섬세하다|形容词|细腻;예민하다|形容词|敏感;민감하다|形容词|敏感;둔하다|形容词|迟钝;재빠르다|形容词|敏捷;날렵하다|形容词|敏捷;민첩하다|形容词|敏捷;\n그러네|感叹词|是啊、说得对;그럴|冠形词|那样的、会那样的;최초|名词|最初、首次;최초로|副词|首次;최후|名词|最后;페스티벌|名词|音乐节、庆典;축구|名词|足球;야구|名词|棒球;농구|名词|篮球;배구|名词|排球;테니스|名词|网球;골프|名词|高尔夫;수영|名词|游泳;스키|名词|滑雪;스케이트|名词|滑冰;피겨스케이팅|名词|花样滑冰;국밥|名词|汤饭;커리어|名词|职业生涯;핫백|名词|hot 100（榜单，自动字幕写法）;마카오|专名|澳门;블러드|名词|血（blood）;땀|名词|汗;멘트|名词|话术、台词、发言;무지개|名词|彩虹;띵원|专名|祯元/Jungwon（정원的自动字幕误听写法）|정원;팟캐스트|名词|播客;어리다|形容词|年幼;어렸을때|名词|小时候;어릴때|名词|小时候;어릴적|名词|小时候;어렸을적|名词|小时候;어린시절|名词|童年;어린|冠形词|年幼的;젊다|形容词|年轻;늙다|动词|老、变老;나이들다|动词|上年纪;동갑|名词|同龄;연상|名词|年长;연하|名词|年下;막내|名词|老幺、忙内;막둥이|名词|老幺;맏이|名词|老大;첫째|名词|老大、第一;둘째|名词|老二、第二;셋째|名词|老三、第三;넷째|名词|老四、第四;다섯째|名词|老五、第五;여섯째|名词|老六、第六;일곱째|名词|老七、第七;여덟째|名词|老八、第八;아홉째|名词|老九、第九;열째|名词|老十、第十;다니다|动词|来往、上学/上班;업그레이드|名词|升级;업그레이드하다|动词|升级;벗기다|动词|脱掉、剥掉;벗겨지다|动词|被脱掉、剥落;입히다|动词|给穿;신기다|动词|给穿（鞋）、神奇;끼우다|动词|戴上、插入;브라질|专名|巴西;남미|名词|南美;북미|名词|北美;슬슬|副词|慢慢地、渐渐;붓기|名词|浮肿;붓다|动词|肿、倒（水）;빌보드|专名|Billboard（公告牌榜单）;효자|名词|孝子;진입|名词|进入;진입하다|动词|进入;맨날|副词|天天、每天;왜냐면|连接副词|因为（왜냐하면口语）;영광|名词|荣光、荣幸;영광이다|形容词|荣幸;영광스럽다|形容词|光荣;두리안|名词|榴莲;겹겹이|副词|层层地;겹|名词|层;마피아|名词|黑手党、狼人杀;레벨업|名词|升级;레벨|名词|等级、水平;연차|名词|年假、年资;의상|名词|服装、戏服;바둑|名词|围棋;장기|名词|象棋（韩国将棋）;체스|名词|国际象棋;결산|名词|结算、总结;다루다|动词|处理;모형|名词|模型;진짜인|冠形词|真的;유난히|副词|格外、尤其;둠스데이|名词|末日（Doomsday）;기준|名词|标准、基准;기준으로|副词|以…为标准;앞에다|副词|在前面;숙이다|动词|低下（头）;당기다|动词|拉、拽;어릴|冠形词|年幼时;방어|名词|防御;있어야지|动词|得在、应该有;유독|副词|唯独、格外;한창|名词/副词|正盛时、正忙时;닌텐도|专名|任天堂;포켓몬|专名|宝可梦;카드|名词|卡片;돼야죠|动词|得成为、应该行;플스|名词|PlayStation（缩略）;아이디어|名词|想法、创意;엔친|专名|ENGENE（엔진的自动字幕误听写法）|엔진;친구였네|名词|原来是朋友啊;아가|名词|宝宝、婴儿;송평|专名|松平（人名/地名，自动字幕写法）;코구먼|感叹词|原来如此（方言/自动字幕写法）;포인트|名词|要点、积分;보험|名词|保险;비하인드|名词|幕后、花絮;실제|名词/副词|实际、实际上;실제로|副词|实际上;거울|名词|镜子;모드|名词|模式;하트|名词|爱心、心形;표현|名词|表达;표현하다|动词|表达;기운|名词|力气、气息;대머리|名词|秃头;어딨어|疑问词|在哪儿（어디 있어口语）;프라다|专名|Prada（普拉达）;프랑케시스타|名词|自动字幕写法（疑为品牌/人名误听）;잘했다|动词|做得好;스페니시|名词|西班牙语（Spanish）;포르투게스|名词|葡萄牙语;포르티게스|名词|葡萄牙语（自动字幕写法）;시절|名词|时期、年代;타코|名词|塔可（墨西哥卷饼）;손스팟|名词|自动字幕写法（疑为地名/专名误听）;중함|名词|重要（중요함缩略）;백회|名词|一百次/百回;목소|名词|声音（목소리缩略/转写）;폭죽|名词|烟花、爆竹;리마|专名|利马（秘鲁首都）;메키코|专名|墨西哥（멕시코误听写法）|멕시코;멕시코|专名|墨西哥;메힐카오|名词|自动字幕写法（疑为地名误听）;아오니|名词|自动字幕写法（疑为人名/地名误听）;시점|名词|时点、视角;코미콘|名词|动漫展（Comic Con）;샌디에고|专名|圣地亚哥（San Diego）;많|形容词|多（많다词干）;않|动词/形容词|不（않다词干）;싶다|形容词|想（-고 싶다）;싶어|形容词|想;싶어요|形容词|想;싶네|形容词|想呢;싶지|形容词|想吧;싶긴|形容词|是想（-기는）;싶지만|形容词|想，但是;싶으니까|形容词|因为想;싶어서|形容词|因为想;싶으면|形容词|如果想;싶을|冠形词|想…的;싶었던|冠形词|曾经想…的;싶었어|形容词|曾经想;싶었어요|形容词|曾经想;레슨|名词|课程、レッスン;텐션|名词|张力、气氛、兴奋度;도움|名词|帮助;위주|名词|为主;위주로|副词|以…为主;오브리가도|感叹词|谢谢（葡萄牙语 obrigado）;포르트|名词|自动字幕写法（疑为葡萄牙语/地名误听）;질러|动词|喊、 질러;까마득하다|形容词|遥远、茫然;까마득해|形容词|遥远;직접|副词|直接、亲自;구절|名词|段落、章节;많아|形容词|多;많아요|形容词|多;많네요|形容词|多呢;혀|名词|舌头;얼다|动词|结冰、冻;않냐|动词|不…吗;스페인|专名|西班牙;펑크|名词|朋克、爆胎;자동적|冠形词|自动的;자동적으로|副词|自动地;농부|名词|农民;믿다|动词|相信;유머|名词|幽默;코드|名词|代码、暗号;본인|名词|本人;윙크|名词|眨眼;윙크하다|动词|眨眼;북남미|名词|南北美（自动字幕写法）;통틀다|动词|总括、统称;통틀어서|副词|总的来说;체력|名词|体力;체력적|冠形词|体力上的;부담|名词|负担;부담되다|动词|有负担;부담스럽다|形容词|有负担;상대|名词|对方、对手;푹자다|动词|睡个好觉;푹|副词|深深地、 푹;설레다|动词|心动;월드컵|名词|世界杯;결승|名词|决赛;예상|名词|预想、预计;예상하다|动词|预想;월컵|名词|世界杯（월드컵缩略/转写）|월드컵;맞추다|动词|对准、 맞춰;맞춰서|副词| 맞춰서、配合着;문화|名词|文化;발달|名词|发达、发展;발달하다|动词|发达;발달되다|动词|发达;멕시건|名词|墨西哥人/墨西哥的;야오|名词|自动字幕写法（疑为地名误听）;그랬죠|形容词|是那样吧;군개|名词|自动字幕写法;그랜드슬램|名词|大满贯;그랜드|名词|大（grand）;슬램|名词|满贯（slam）;달성|名词|达成;달성하다|动词|达成;대박이|名词|大发（대박口语）;싸우다|动词|吵架、打架;이어지다|动词|连接、延续;이루어지다|动词|实现、构成;성우|名词|配音演员;개인|名词|个人;틱톡|专名|TikTok;내게|代词|给我、向我;시켜|动词|让做、点（餐）;흘리다|动词|流、洒;쏟다|动词|洒、倾注;호드산|名词|自动字幕写法（疑为地名误听）;웰컴|感叹词|欢迎（welcome）;곁|名词|身边、旁边;곁들이다|动词|配着、 곁들이다;곁드림|名词|配菜（곁들임转写）;불파|名词|自动字幕写法（疑为专名误听）;파트|名词|部分、part;좋았었고|形容词|曾经好过;성공계|名词|成功账号/成功系（自动字幕写法）;환우성|名词|自动字幕写法;강렬하다|形容词|强烈;이어설|名词|自动字幕写法;애초에|副词|起初、根本;사기|名词|诈骗、 사기;우리끼리|代词|我们自己人之间;코로스|名词|自动字幕写法（疑为合唱/专名误听）;공개되다|动词|被公开;갈리다|动词|被分开、 갈리다;글샌도|名词|自动字幕写法;크레센도|名词|渐强（crescendo）;누구였지|疑问词|是谁来着;엘론|专名|埃隆（人名，自动字幕写法）;엘런|专名|艾伦（人名）;게임스|名词|游戏们（games）;핑거|名词|手指（finger）;스냅|名词|快照、snap;히트|名词|热门、hit;화질|名词|画质;인터랙티브하다|形容词|互动的;순조롭다|形容词|顺利;순조롭게|副词|顺利地;라인업|名词|阵容、lineup;오셔|动词|请来（오시다活用）;티자|名词|自动字幕写法;셰프|名词|厨师、chef;체험|名词|体验;체험하다|动词|体验;제형|名词|剂型/人名（自动字幕写法）;칩니다|动词|打、弹（正式）;제대|名词|退伍;장성|名词|将军、长成;계란탕|名词|鸡蛋汤;통으로|副词|整个地;초성|名词|初声、首字母;일상|名词|日常;똑같다|形容词|一模一样;똑같이|副词|一模一样地;여태|副词|至今、一直;여태까지|副词|至今为止;접하다|动词|接触、接到;경험|名词|经验;경험하다|动词|经历;생활|名词|生活;생활하다|动词|生活;뵙다|动词|拜见（敬语）;친해지다|动词|变亲近;할림주|名词|自动字幕写法（疑为人名误听）;찍다|动词|拍、 찍다;찍게|动词|让拍;퀄리티|名词|质量、quality;배구야|名词|是排球啊;마카로|名词|自动字幕写法（疑为地名误听）;선생형|名词|老师哥（선생님+형口语）;잠옷|名词|睡衣;사우나|名词|桑拿;와이셔츠|名词|衬衫（Y-shirt）;체크메이트|名词|将死、checkmate;뮤뱅|名词|音乐银行（뮤직뱅크缩略）;영광입니다|形容词|很荣幸;영광스러웠다|形容词|很光荣;쓰리쇼|名词|三人秀/3 show（自动字幕写法）;매진|名词|售罄;공연장|名词|演出场馆;시설|名词|设施;첫날|名词|第一天;디저트|名词|甜点;전생|名词|前世;모찌|名词|麻薯、年糕;망고|名词|芒果;유행|名词|流行;유행하다|动词|流行;크레이프|名词|可丽饼;쌓다|动词|堆积;초코|名词|巧克力（缩略）;혈당|名词|血糖;견모찌|名词|自动字幕写法;활당|名词|自动字幕写法（疑为血糖误听）;스파이크|名词|扣球、spike;시리즈|名词|系列;인연|名词|缘分;카트|名词|卡丁车、购物车;사모총장|名词|自动字幕写法（사무총장误听）|사무총장;사무총장|名词|秘书长;그러신지|形容词|是否那样（敬语）;공기|名词|空气;노네이션|名词|自动字幕写法（疑为 donation 误听）;캠페인|名词|活动、campaign;뿌듯하다|形容词|欣慰、 뿌듯;뿌듯했다|形容词|很欣慰;뱀파이어|名词|吸血鬼;피수금|名词|自动字幕写法;커다랗다|形容词|硕大;커다란|冠形词|硕大的;세생|名词|自动字幕写法;합하다|动词|合并、合;크랩페|名词|自动字幕写法;유행이었다|名词|曾经流行;유행대로|副词|按流行;영크크|名词|自动字幕写法（网络语）;미쳤다|动词|疯了、太绝了;바르셀로나|专名|巴塞罗那;마드리드|专名|马德里;헤드라이너|名词|压轴艺人、headliner;팀으로선|名词|作为团队来说;팀으로서|名词|作为团队;빛나다|动词|发光;빛날|冠形词|会发光的;아이폰|专名|iPhone;동작|名词|动作;서원|名词|书院/人名（自动字幕写法）;따다|动词|摘、 따다;성훈이형|专名|成训哥（성훈+이+형）;아유|感叹词|哎哟;벌살|名词|自动字幕写法;저러고|动词|那样做着;울컥하다|动词|哽咽、涌上心头;울컥|副词|哽咽地;벌다|动词|赚、 벌다;잘못하다|动词|做错;벌|名词|套（衣服量词）、蜂、罚;벌받다|动词|受罚;짐바도|名词|自动字幕写法;가리다|动词|遮挡、挑选;데리다|动词|带、领;가버리다|动词|走掉;멘야|名词|自动字幕写法;멘퇴|名词|自动字幕写法;쫓겨나다|动词|被赶出;쫓다|动词|追赶、赶走;방출|名词|放出、释放;역할|名词|角色、作用;매년|名词/副词|每年;마마마다|名词|自动字幕写法;뭐였지|疑问词|是什么来着;무지개가|名词|彩虹（主语）;지면|名词|地面、版面;해풍|名词|海风;어지|名词|自动字幕写法;무개|名词|自动字幕写法（무지개误听）;피난|名词|避难;나오려|动词|想出来;성은형|专名|成恩哥（人名，自动字幕写法）;페이트|名词|命运、fate;플러스|名词|加、plus;파이널|名词|决赛、final;퇴출|名词|退出、淘汰;마음|名词|心、心意;표출|名词|表露;표출하다|动词|表露;몽글몽글하다|形容词|软乎乎、心动;특집쇼|名词|特辑秀;장인|名词|匠人、岳父;하이라이트|名词|高光、highlight;이모|名词|姨母;제방|名词|堤防（自动字幕写法）;경나|名词|自动字幕写法;하자며|动词|说一起做吧;제일이크|名词|自动字幕写法（제이크误听）;똑같으신|形容词|一模一样（敬语）;무도|名词|武道、无限挑战（节目缩略）;키지|名词|自动字幕写法;어떠셨어요|形容词|怎么样了（敬语）;쿨하다|形容词|酷、爽快;카리스마|名词|气场、charisma;김연기|专名|金妍儿（김연아误听写法）|김연아;김연아|专名|金妍儿;목표|名词|目标;대회|名词|大会、比赛;추진|名词|推进;추진하다|动词|推进;보신다고|动词|说看（敬语引述）;대구|专名|大邱;이겼으면|动词|如果赢了;이기다|动词|赢;회원|名词|会员;선배님|名词|前辈（敬称）;선배|名词|前辈;핫하다|形容词|火热、热门;운좋게|副词|幸运地;운|名词|运气;재미|名词|趣味、乐趣;댄드린댄딘|名词|自动字幕写法（歌词/拟声）;나왔어댄|名词|自动字幕写法;앞에서|副词|在前面;쿠면|名词|自动字幕写法;일반인|名词|普通人;찍었구나|动词|拍了啊;자우|名词|自动字幕写法;메이크업|名词|化妆、makeup;깨우다|动词|叫醒;매니저|名词|经纪人、经理;죄합니다|动词|抱歉（죄송합니다转写）;잘못했습니다|动词|做错了、对不起;차주년|名词|自动字幕写法（몇주년误听）;들다|动词|拿起、举、合（味道）;체감|名词|体感、感受;체감하다|动词|感受到;지날수록|动词|越过越…;대산|名词|自动字幕写法（대상误听）;앞으로|副词|今后、往前;띵원이네|专名|是祯元啊（정원误听）|정원;기념|名词|纪念;기념하다|动词|纪念;여덟살|名词|八岁;여살귀|名词|自动字幕写法;줄다|动词|减少;계정|名词|账号;대재전|名词|自动字幕写法;나구야|专名|名古屋（나고야误听）|나고야;많네요|形容词|多呢;많아요|形容词|多;프라다와|专名|和Prada;섹션|名词|部分、section;어울리다|动词|相配、适合;어울립니다|动词|相配（正式）;이쁘다|形容词|漂亮（예쁘다口语）;이쁜|冠形词|漂亮的;어울려|动词|相配;밟다|动词|踩;샤우트|名词|喊叫、shout;구독|名词|订阅;구독하다|动词|订阅;브러드|名词|血（블러드转写）|블러드;대기|名词|等待、大气;대기하다|动词|待命;쫓아내다|动词|赶走;그거래요|动词|听说那样;나뭇가지|名词|树枝;연관|名词|关联;연관이있다|形容词|有关联;단점|名词|缺点;장점|名词|优点;청포도|名词|青葡萄;탄수화물|名词|碳水化合物;국밥만|名词|只汤饭;현실|名词|现实;아늑하다|形容词|温馨、舒适;아늑한|冠形词|温馨的;오마이갓|感叹词|我的天（oh my god）;한참갓|名词|自动字幕写法;청춘|名词|青春;기술|名词|技术;괜니분|名词|自动字幕写法（괜히误听）;쫓으려고|动词|想赶走;세복|名词|自动字幕写法;\n팀|名词|队伍、团队;힌트|名词|提示、hint;타임|名词|时间、time;미션|名词|任务、mission;아웃|名词|出局、out;땡큐|感叹词|谢谢（thank you）;강아지|名词|小狗;고양이|名词|猫;가위바위보|名词|石头剪刀布;가위|名词|剪刀;바위|名词|石头;보|名词|布（猜拳）、보;제작진|名词|制作组;제작|名词|制作;제작하다|动词|制作;마이크|名词|麦克风;엥|感叹词|诶（惊讶）;냄새|名词|气味;점점|副词|渐渐;완료|名词|完成;완료하다|动词|完成;완료되다|动词|完成;왕|名词|王;쭉|副词|一直、径直;그날|名词|那天;위한|冠形词|为了…的;굳이|副词|偏偏、 굳이;핑크|名词|粉色;앞|名词|前面;뒤|名词|后面、之后;위|名词|上面;아래|名词|下面;옆|名词|旁边;속|名词|里面、心里;밖|名词|外面;겉|名词|表面、外表;표면|名词|表面;내부|名词|内部;외부|名词|外部;중심|名词|中心;주변|名词|周边;근처|名词|附近;부근|名词|附近;인근|名词|附近;맞은편|名词|对面;반대편|名词|对面、反面;건너편|名词|对面;이쪽|代词|这边;그쪽|代词|那边;저쪽|代词|那边（远）;어느쪽|疑问词|哪边;양쪽|名词|两边;한쪽|名词|一边;다른쪽|名词|另一边;왼쪽|名词|左边;오른쪽|名词|右边;동쪽|名词|东边;서쪽|名词|西边;남쪽|名词|南边;북쪽|名词|北边;많다|形容词|多;적다|形容词/动词|少、记下;작다|形容词|小;않다|动词/形容词|不（否定辅助）;거지|名词|乞丐;그지|代词|那个人（口语）;만약에|副词|如果、万一;만약|副词|如果;어차피|副词|反正、 어차피;레츠고|感叹词|出发、走起;아냐|动词|不是（아니야缩略）;직접|副词|直接、亲自;실제로|副词|实际上;훨씬|副词|更加、 훨씬;엔어클락|专名|EN-O'CLOCK（엔오클락误听）|엔오클락;일찍|副词|早、 일찍;늦게|副词|晚、 늦게;마음에들다|动词|中意、喜欢;마음에들어요|动词|喜欢;마음에들어|动词|喜欢;마음에든다|动词|喜欢;마음에안들다|动词|不中意;마음먹다|动词|下定决心;마음놓다|动词|放心;마음쓰다|动词|操心、在意;마음아프다|形容词|心疼;마음편하다|形容词|安心;마음상하다|动词|伤心;마음열다|动词|敞开心扉;마음닫다|动词|封闭内心;마음전하다|动词|传达心意;마음담다|动词|寄托心意;마음담아|副词|饱含心意地;마음담은|冠形词|饱含心意的;마음담긴|冠形词|饱含心意的;기타|名词|吉他、其他;마세요|动词|不要…（-지 마세요）;거니까|动词|因为是…（것이니까缩略）;거에요|动词|是…（거예요转写）|거예요;듯|依存名词|好像、 듯;듯하다|形容词|好像;듯해요|形容词|好像;듯해|形容词|好像;듯합니다|形容词|好像（正式）;듯하네요|形容词|好像呢;듯하죠|形容词|好像吧;듯한|冠形词|好像…的;듯하게|副词|好像…地;듯하고|形容词|好像…而且;듯하면|形容词|如果好像;듯해서|形容词|因为好像;듯하니까|形容词|因为好像;듯하지만|形容词|好像，但是;듯하는데|形容词|好像，不过;듯하거든요|形容词|因为好像呢;듯하잖아요|形容词|不是好像嘛;듯하잖아|形容词|不是好像嘛;듯하군요|形容词|原来好像啊;듯하구나|形容词|原来好像啊;듯하네요|形容词|好像呢;듯하죠|形容词|好像吧;듯하지요|形容词|好像吧;듯하나요|形容词|好像吗;듯할까요|形容词|会好像吗;듯할게요|形容词|会好像的;듯할래요|形容词|想好像;듯할걸요|形容词|大概好像;듯할텐데|形容词|应该好像;듯할텐데요|形容词|应该好像呢;듯할만한|冠形词|值得好像的;듯할만큼|副词|到好像的程度;듯할대로|副词|按照好像;듯할뿐|副词|只好像而已;듯할거예요|形容词|将会好像;듯할거야|形容词|将会好像;듯할것같아요|形容词|好像会好像;듯할것같아|形容词|好像会好像;듯할것같다|形容词|好像会好像;듯할지라도|形容词|即使好像;듯할망정|形容词|宁可好像;듯할바에야|形容词|与其好像不如;듯할뿐더러|形容词|不仅好像而且;듯할뿐만아니라|形容词|不仅好像而且;듯할뿐만|形容词|不仅好像;모든|冠形词|所有的;모든것|名词|一切;모든사람|名词|所有人;모든게|名词|一切（主语）;모든걸|名词|一切（宾语）;모든건|名词|一切（话题）;모든것이|名词|一切（主语）;모든것을|名词|一切（宾语）;모든것은|名词|一切（话题）;모든것도|名词|一切也;모든것만|名词|只有一切;모든것들|名词|一切们;모든것들이|名词|一切们（主语）;모든것들을|名词|一切们（宾语）;모든것들은|名词|一切们（话题）;모든것들도|名词|一切们也;모든것들만|名词|只有一切们;앞으로|副词|今后、往前;앞에|副词|在前面;뒤로|副词|往后、之后;뒤에|副词|在后面、之后;위에|副词|在上面;아래에|副词|在下面;옆에|副词|在旁边;속에|副词|在里面;밖에|副词|只、只有（接否定）;밖에없다|形容词|只有;밖에없어요|形容词|只有;밖에없어|形容词|只有;밖에없네요|形容词|只有呢;밖에없죠|形容词|只有吧;밖에없지요|形容词|只有吧;밖에없나요|形容词|只有吗;밖에없을까요|形容词|会只有吗;밖에없을게요|形容词|会只有的;밖에없을래요|形容词|想只有;밖에없을걸요|形容词|大概只有;밖에없을텐데|形容词|应该只有;밖에없을텐데요|形容词|应该只有呢;밖에없을만한|冠形词|值得只有的;밖에없을만큼|副词|到只有的程度;밖에없을대로|副词|按照只有;밖에없을뿐|副词|只只有而已;밖에없을거예요|形容词|将会只有;밖에없을거야|形容词|将会只有;밖에없을것같아요|形容词|好像会只有;밖에없을것같아|形容词|好像会只有;밖에없을것같다|形容词|好像会只有;밖에없을지라도|形容词|即使只有;밖에없을망정|形容词|宁可只有;밖에없을바에야|形容词|与其只有不如;밖에없을뿐더러|形容词|不仅只有而且;밖에없을뿐만아니라|形容词|不仅只有而且;밖에없을뿐만|形容词|不仅只有;으|感叹词|嗯（语气词）;고|连接词尾|…而且/然后;기|名词|气、能量、旗;는|主题助词|…（话题）;은|主题助词|…（话题）;지|词尾|…吧/…的;리|依存名词|道理、可能;도|添加助词|也、都;생|名词|生、学生（缩略）;공|名词|球、功、空;부|名词|部、富、副;딘|名词|自动字幕写法;락|名词|乐、落;뮤|名词|音乐（缩略）;벌|名词|套（衣服量词）、蜂、罚;곁|名词|身边、旁边;뒤|名词|后面、之后;미|名词|美、米（音名）;않|动词/形容词|不（않다词干）;많|形容词|多（많다词干）;적|形容词|少（적다词干）;크|形容词|大（크다词干）;작|形容词|小（작다词干）;길|形容词|长（길다词干）;짧|形容词|短（짧다词干）;넓|形容词|宽（넓다词干）;좁|形容词|窄（좁다词干）;깊|形容词|深（깊다词干）;얕|形容词|浅（얕다词干）;높|形容词|高（높다词干）;낮|形容词|低（낮다词干）;밝|形容词|明亮（밝다词干）;어둡|形容词|黑暗（어둡다词干）;좋|形容词|好（좋다词干）;나쁘|形容词|坏（나쁘다词干）;예쁘|形容词|漂亮（예쁘다词干）;귀엽|形容词|可爱（귀엽다词干）;맛있|形容词|好吃（맛있다词干）;재밌|形容词|有趣（재밌다词干）;힘들|形容词|累（힘들다词干）;피곤하|形容词|累（피곤하다词干）;졸리|形容词|困（졸리다词干）;배고프|形容词|饿（배고프다词干）;아프|形容词|疼（아프다词干）;좋아하|动词|喜欢（좋아하다词干）;싫어하|动词|讨厌（싫어하다词干）;기다리|动词|等（기다리다词干）;도와주|动词|帮忙（도와주다词干）;알려주|动词|告诉（알려주다词干）;가르쳐주|动词|教给（가르쳐주다词干）;보여주|动词|给看（보여주다词干）;들려주|动词|给听（들려주다词干）;말해주|动词|说给（말해주다词干）;설명해주|动词|解释给（설명해주다词干）;추천해주|动词|推荐给（추천해주다词干）;소개해주|动词|介绍给（소개해주다词干）;연결해주|动词|连接给（연결해주다词干）;\n제이가|专名|综星/Jay（朴综星，作主语）;제이는|专名|综星/Jay（话题）;제이를|专名|综星/Jay（宾语）;제이랑|专名|和综星/Jay;제이한테|专名|给综星/Jay;제이에게|专名|给综星/Jay;제이의|专名|综星/Jay的;제이도|专名|综星/Jay也;제이만|专名|只有综星/Jay;성훈이형|专名|成训哥;정원형|专名|祯元哥;선우형|专名|善禹哥;니키형|专名|西村力哥;제이형|专名|综星哥;제이크형|专名|载伦哥;성훈형|专名|成训哥;정원이형|专名|祯元哥;선우이형|专名|善禹哥;니키이형|专名|西村力哥;제이크이형|专名|载伦哥;연착|名词|延误（航班）;기장|名词|机长;마커|名词|记号笔、marker;삼겹사|名词|五花肉（삼겹살转写）|삼겹살;결사|名词|总结（결산的自动字幕写法）|결산;모래|名词|沙子;런친|名词|自动字幕写法（疑为人名/专名误听）;슈디|名词|自动字幕写法（疑为人名误听）;보험|名词|保险;점|名词|点、分数、店;큼|依存名词|大小、程度;제일큼|名词|最大;텐데|词尾|应该…（-ㄹ 텐데）;텐데요|词尾|应该…呢;보내주다|动词|送给;보내주|动词|送给（词干）;갈|动词|去（가다冠形）;올|动词|来（오다冠形）;볼|动词|看（보다冠形）;할|动词|做（하다冠形）;만들|动词|做（만들다词干）;알|动词|知道（알다词干）;모를|动词|不知道（모르다冠形）;있을|形容词|会有（있다冠形）;없을|形容词|不会有（없다冠形）;같을|形容词|会像（같다冠形）;다를|形容词|会不同（다르다冠形）;좋을|形容词|会好（좋다冠形）;나쁠|形容词|会坏（나쁘다冠形）;많을|形容词|会多（많다冠形）;적을|形容词|会少（적다冠形）;클|形容词|会大（크다冠形）;작을|形容词|会小（작다冠形）;짧을|形容词|会短（짧다冠形）;넓을|形容词|会宽（넓다冠形）;좁을|形容词|会窄（좁다冠形）;깊을|形容词|会深（깊다冠形）;얕을|形容词|会浅（얕다冠形）;높을|形容词|会高（높다冠形）;낮을|形容词|会低（낮다冠形）;밝을|形容词|会明亮（밝다冠形）;어두울|形容词|会黑暗（어둡다冠形）;예쁠|形容词|会漂亮（예쁘다冠形）;귀여울|形容词|会可爱（귀엽다冠形）;맛있을|形容词|会好吃（맛있다冠形）;재밌을|形容词|会有趣（재밌다冠形）;피곤할|形容词|会累（피곤하다冠形）;졸릴|形容词|会困（졸리다冠形）;배고플|形容词|会饿（배고프다冠形）;아플|形容词|会疼（아프다冠形）;좋아할|动词|会喜欢（좋아하다冠形）;싫어할|动词|会讨厌（싫어하다冠形）;기다릴|动词|会等（기다리다冠形）;도와줄|动词|会帮忙（도와주다冠形）;알려줄|动词|会告诉（알려주다冠形）;가르쳐줄|动词|会教给（가르쳐주다冠形）;보여줄|动词|会给看（보여주다冠形）;들려줄|动词|会给听（들려주다冠形）;말해줄|动词|会说给（말해주다冠形）;설명해줄|动词|会解释给（설명해주다冠形）;추천해줄|动词|会推荐给（추천해주다冠形）;소개해줄|动词|会介绍给（소개해주다冠形）;연결해줄|动词|会连接给（연결해주다冠形）;MBC|专名|MBC电视台;TV|名词|电视;K팝|名词|K-pop、韩国流行音乐;VR|名词|VR、虚拟现实;NF|名词|NF（性格类型）;WHO|专名|世界卫生组织;엔드|名词|结束、end;소름|名词|鸡皮疙瘩;소름돋다|动词|升起、长出;돋다|动词|升起、长出;그랬어|形容词|那样了;그랬어요|形容词|那样了;그랬네|形容词|那样呢;그랬지|形容词|那样吧;그랬구나|形容词|原来那样啊;그랬군요|形容词|原来那样啊;그랬는데|形容词|那样了，不过;그랬지만|形容词|那样了，但是;그랬으니까|形容词|因为那样了;그랬거든요|形容词|因为那样了呢;그랬잖아요|形容词|不是那样了嘛;그랬잖아|形容词|不是那样了嘛;오랫동안|副词|长时间;오래동안|副词|长时间;오랫만|名词|久违（오랜만转写）|오랜만;오랫만에|副词|时隔很久;제목|名词|题目、标题;흑백요리사|专名|黑白厨师（综艺节目）;요리사|名词|厨师;마카우|专名|澳门（마카오误听写法）|마카오;사무총장님|名词|秘书长（敬称）;일반일|名词|普通人（일반인转写）|일반인;일반인|名词|普通人;드|动词|拿起（들다词干）;드는|冠形词|拿起的;순주롭게|副词|顺利地（순조롭게转写）|순조롭게;쫓겨놨어|动词|被赶出了（쫓겨났어转写）|쫓겨나다;연행|名词|押送、带走;빵용|名词|自动字幕写法;몬치|名词|自动字幕写法（疑为人名/专名误听）;후니프|名词|自动字幕写法（疑为人名误听）;크센도|名词|自动字幕写法（크레센도误听）|크레센도;매드쿨|名词|Mad Cool（音乐节名）;방소|名词|自动字幕写法;브라다|名词|自动字幕写法（疑为地名误听）;마카|名词|自动字幕写法（疑为地名误听）;\n";
+window.__LEX_AUTO_SRC__="한숨|名词|叹气、叹息|한숨;헉|感叹词（拟声词）|吃惊或慌张时倒吸一口气发出的“呵”声|헉;소리|名词|声音|소리;뭐야|疑问代词与系词结合|是什么呀|무엇이다;이거|指示代词|这个、这|이것;화면에|名词|在屏幕上|화면;머리카리|名词|头发|머리카락;붙었어요|动词|粘上了、粘着|붙다;하이|感叹词|嗨|하이;아|感叹词|啊|아;더워|形容词|热、好热|덥다;Ah|感叹词|啊、唉|Ah;안녕하십니까|形容词（问候语）|大家好|안녕하다;덥네요|形容词|好热啊|덥다;방금씩|时间副词|刚刚|방금;와|动词|过来|오다;가지고|动词（连接形式）|之后；因而|가지다;덥네|形容词|好热啊|덥다;오늘이|时间名词|今天|오늘;며칠이냐|疑问名词与系词结合|是几号|며칠이다;29일이네요|日期名词与系词结合|是29号啊|29일이다;올해|时间名词|今年|올해;한|数冠形词|一|한;번도|依存名词|次（也/都）|번;올|动词|来|오다;수|依存名词|可能、办法|수;있으면|形容词|如果能|있다;오겠다고|动词|说会来|오다;했었는데|动词|之前说过，不过|하다;그래도|副词|即便如此、不过|그래도;말은|名词|话|말;또|副词|又、还是|또;지켜야|动词|必须遵守|지키다;되니까|动词|因为必须|되다;한번|副词|一次、一趟|한번;더|副词|再、又|더;왔습니다|动词|来了|오다;우유승이지|名词|“牛奶胜”（疑似昵称或专名）|우유승;않았어요|辅助谓词|不是、没有|않다;우유|名词|牛奶|우유;같아|形容词|像、一样|같다;물입니다|名词|水|물;이게|代词|这个|이것;뜨거운|形容词|热的、烫的|뜨겁다;바람으로|名词|用风|바람;막|副词|使劲地、随便地|막;말리면은|动词|如果吹干|말리다;앞머리가|名词|刘海|앞머리;무겁게|形容词|沉沉地、厚重地|무겁다;초딩처럼|名词|像小学生一样|초딩;말려지고|动词|被吹干、变得干|말려지다;차가운|形容词|冷的、凉的|차갑다;말리니까|动词|因为吹、一吹|말리다;이런|指示冠形词|这样的|이렇다;식으로|名词|以……方式|식;조금|副词|稍微、一点|조금;좀|副词|稍微、有点|좀;괜찮게|形容词|还不错地、过得去地|괜찮다;되더라고요|动词|变得、成了|되다;이렇게|指示副词|这样|이렇다;마시면|动词|如果喝|마시다;엄마한테|名词|对妈妈、落到妈妈那里|엄마;터는다고|动词|被妈妈收拾（语境义）|털다;괜찮아요|形容词|没事、没关系|괜찮다;어디|疑问代词|哪里|어디;간|动词|去的、去了的|가다;거예요|依存名词结构|是……的情况|것이다;저희는|人称代词|我们|저희;지금|时间副词|现在|지금;도쿄입니다|专有名词加系词|在东京|도쿄이다;도쿄이고|专有名词加系词|在东京，而且|도쿄이다;내일|时间名词|明天|내일;카운트다운|外来名词|倒计时|카운트다운;재팬이라는|专有名词|日本（活动名称的一部分）|재팬;페스티벌이|名词|音乐节|페스티벌;있어요|形容词|有、举办|있다;왜|疑问副词|为什么、怎么|왜;아무도|不定代词|谁也、任何人也|아무;안|否定副词|不、没|안;들어오지|动词|进来|들어오다;어|感叹词|哦、啊|어;드디어|副词|终于|드디어;들어왔다|动词|进来了|들어오다;방금|时间副词|刚才|방금;30초|名词|30秒|초;동안|名词|期间、……内|동안;들어오셨어요|动词|进来（敬语）|들어오다;그|指示词|那个；这里近似口头填充的“就是”|그;잠깐|副词|一会儿、短暂地|잠깐;시원해졌다가|动词|变得凉快了|시원해지다;다시|副词|重新、再次|다시;더워졌더라고요|动词|变得热了|더워지다;이제|副词|现在、接下来|이제;M카부터|专有名词|《M Countdown》这一音乐节目的简称|M카;일주일|名词|一周|일주일;활동|名词|活动|활동;해야|动词|做、进行|하다;되는데|动词|在해야 되다中表示“必须、得”|되다;그네|填充语（转写存疑）|那个……（语义未完成）|그네;이번|名词|这一次、本（周）|이번;주는|名词|周、星期|주;저것도|代词|那个，指双方都知道的活动|저것;있잖아요|动词|有|있다;미팬|名词（缩略语）|迷你粉丝见面会|미팬;밑팬도|名词（转写存疑）|迷你粉丝见面会也……|밑팬（疑为미팬）;있어서|动词|因为有|있다;재밌지|形容词|有趣、好玩|재밌다（재미있다）;않을까|补助形容词|不……，与前词构成否定疑问|않다;근데|连词|不过、可是|그런데;너무|副词|非常、特别|너무;좋아해|动词|喜欢|좋아하다;주더라고요|补助动词|为说话者一方表现出喜欢；这里不译作“给”|주다;엔진|专有名词|ENGENE，ENHYPEN的粉丝名|엔진;분들이|敬称名词|各位、人们|분;블러디|专有名词|Bloody，作品名的一部分|블러디;파라다이스|专有名词|Paradise，作品名的一部分|파라다이스;금방|副词|很快、一下子|금방;줘서|补助动词|为我们做某事|주다;그래서|接续副词|所以、因此|그래서;재밌게|形容词|有趣地、开心地|재밌다;하고|动词|做、进行|하다;있습니다|补助动词|正在|있다;지방에|名词|地方、首尔以外的地区|지방;계신|敬语动词|在、住在|계시다;분들은|敬称名词|各位|분;못|否定副词|不能、无法|못;오시는구나|动词|来|오다;데|接续副词的截断形|不过、可是|그런데;이번에|名词|这次|이번;생각한|动词|想的、预想的|생각하다;거보다|依存名词|所想的情况|거;잘|副词|好、顺利|잘;되고|动词|变得、进展为|되다;있어서이|补助动词|正在|있다;앨범도|名词|专辑|앨범;그렇고|形容词|是那样、也是如此|그렇다;음원도|名词|音源、歌曲的数字音源成绩|음원;다|副词|全都、这一切都|다;엔진분들이|专有名词加敬称名词|ENGENE们|엔진 분;예뻐서|形容词|漂亮、可爱、惹人喜爱|예쁘다;응원해|动词|应援、支持|응원하다;좋은|形容词|好的|좋다;거|依存名词|事情、情况|거;같아요|形容词|好像、似乎|같다;잘하고|动词|做得好|잘하다;미국에서|专有名词|美国|미국;라이브하고|动词|开直播|라이브하다;처음하는구나|副词加动词|第一次做|처음 하다;자|感叹词|好、来|자;광고|名词|广告|광고;보고|动词|看完|보다;오셨습니다|动词|回来了|오다;웃음|名词|笑声|웃음;저희가|代词|我们|저희;평행|名词|平行|평행;세계|名词|世界|세계;다른|形容词|别的、不同的|다르다;갔다|动词|去了|가다;오느라|动词|回来|오다;맞아요|动词|对、没错|맞다;시공간|名词|时空|시공간;시공간에|名词|在时空里|시공간;충돌이|名词|冲突|충돌;있었어요|形容词|有过、发生了|있다;예|感叹词|是的、嗯|예;만나|动词|遇见|만나다;버려서|辅助动词|结果就……了|버리다;네|感叹词|嗯、是的|네;이긴|动词|赢了的|이기다;같은데요|形容词|好像|같다;저희|代词|我们的|저희;세계에서는|名词|在……世界里|세계;이겼어|动词|赢了|이기다;무슨|冠形词|什么|무슨;부로|名词|去部门|부;갈까요|动词|去好呢|가다;갑시다|动词|我们去吧|가다;그거는|代词|那个|그거;지지야|名词加系词|是“支持”|지지이다;부야|名词加系词|是部门|부이다;거는|依存名词|那件事|거;예측|名词|预料|예측;거였어|依存名词加系词|是……的事|거이다;앨범들도|名词|专辑等也|앨범;준비되었고|动词|已经准备好，并且|준비되다;노래와|名词|歌曲和|노래;춤까지|名词|连舞蹈也|춤;완벽하게|形容词|完美地|완벽하다;해냈으니|动词|成功做到了、完成了|해내다;다음|名词|下一次|다음;데이트|名词|约会|데이트;나갈|动词|出去、去|나가다;준비는|名词|准备|준비;얼추|副词|大致、差不多|얼추;된|动词|完成、就绪|되다;같습니다|形容词|好像、似乎|같다;여러분|名词|各位、大家|여러분;아이원츄|名词|《I Want You》，作品名|아이원츄;뮤직|名词|音乐|뮤직;비디오|名词|视频|비디오;다들|副词|大家都|다들;보셨나요|动词|看了吗|보다;씩|依存名词|每、各自，此处前文缺失|씩;됐나요|动词|好了吗、完成了吗、可以了吗|되다;언제|疑问副词|什么时候|언제;오|感叹词|哦、哇|오;댓글|名词|评论、留言|댓글;진짜|副词|真的、特别|진짜;빨라|形容词|快|빠르다;시작했어요|动词|开始了|시작하다;시작했어|动词|开始了|시작하다;아닌가|形容词|不是吗、是不是|아니다;됐다|动词|好了、行了|되다;오케이|感叹词|OK、好|오케이;나오네|动词|出来了、出现了|나오다;똑같은|形容词|一模一样的|똑같다;것|依存名词|东西|것;뭔|冠形词|什么|뭔;뭐에|疑问代名词|对什么、关于什么|뭐;대한|动词|关于、针对|대하다;광고예요|名词加系词|是广告|광고이다;궁금하다|形容词|好奇、想知道|궁금하다;연결스|名词|连接……，原表达不完整|연결스;아니|感叹词|不、不是|아니;리버스를|专有名词|Weverse 平台|위버스（原转写：리버스）;광고하냐|动词|打广告吗|광고하다;위버스|专有名词|Weverse|위버스;아직|副词|还、尚未|아직;됐는데|动词|还没好呢、还没完成呢|되다;됐어|动词|好了、行了|되다;아네|动词|原来知道啊|알다;이사했습니다|动词|结合上下文疑似“来打招呼吧”|이사하다（疑似：인사하겠습니다）;원투|数词|一、二|원투;백|名词|转写不明，疑似问候口号的一部分|백;안녕하세요|形容词|大家好、您好|안녕하다;니다|词尾片段|是……|이다;됐나|动词|好了吗|되다;박수|名词|掌声|박수;이거밖에|代词|只有这个、只能这样|이것;돼|动词|行、可以、做到|되다;몰라|动词|不知道|모르다;오케|感叹词|OK、好|오케이;아무튼이픈이|副词加专有名词|总之，ENHYPEN|아무튼 / 이픈;왔고요|动词|来了，而且……|오다;사실|副词|其实|사실;생일이|名词|生日|생일;10월|名词|10 月|10월;9일인데|名词|是 9 号，但……|9일;그날에|名词|在那天|그날;해외|名词|海外|해외;일정이|名词|日程、行程|일정;있어|形容词|有|있다;뭔가|代词|某种、有点|뭔가;제대로|副词|像样地、认真地|제대로;하려면은|动词|如果想做的话|하다;사업에서|名词|字面为“在业务上”，与上下文不合|사업;싶어서|辅助形容词|因为想……|싶다;생일인데|名词|是生日，所以……|생일;이틀이|名词|两天，疑似表示提前两天|이틀;지키게|动词|疑似“提前举行”中的“举行”|지키다（疑似：일찍 하게）;되었습니다|动词|决定了、最终变成这样|되다;7일이죠|名词|是 7 号吧|7일;아무튼|副词|总之、不管怎样|아무튼;미리|副词|提前、预先|미리;생축|名词|生日快乐|생일 축하;와우|感叹词|哇|와우;생일|名词|生日|생일;축하|名词|祝贺|축하;노래를|名词|歌|노래;일단|副词|先、暂且|일단;부르고|动词|唱|부르다;초부터|名词|蜡烛|초;하고이|动词（未说完）|做、处理；这个……|하다;불도|名词|火也|불;되나|动词|可以、行吗|되다;여만|代词短语（存疑）|这个就、只有这个|여만;제가|代词|我|저;해겠다|动词|我来做、我会做|하다;케이에|名词|在K上|케이;적이|名词|敌人|적;있네|动词|有、在|있다;케이|名词|K|케이;미니|冠形词|迷你|미니;이쪽으로|名词|往这边、这边|이쪽;두|数冠形词|两|둘;개의|依存名词（量词）|个|개;케이크네|名词|蛋糕|케이크;얘도|代词|这个也|얘;붙여는|动词|点火的|붙이다;진|副词（截断）|真……|진짜;해도|动词|做也、即使做|하다;되는|动词|可以、行|되다;보는|动词|看、确认|보다;같은데|形容词|好像、似乎|같다;얘|代词|这个|얘;붙여|动词|点（火）|붙이다;보면|动词|试着……的话|보다;돼요|动词|可以吗|되다;한부터|数冠形词（存疑）|从第一个开始|한;붙는데요|动词|点着、粘上|붙다;까비|感叹词（俚语）|真可惜、差一点|아까비;자려고|动词|打算睡觉|자다;했는데|动词|本来打算做|하다;잠이|名词|睡意、睡眠|잠;확|副词|一下子、完全|확;깼네|动词|醒了、睡意消退了|깨다;새벽에|名词|凌晨|새벽;깨|动词|醒来|깨다;왔어|动词|过来了|오다;에|感叹词|诶、嗯？|에;음|感叹词|嗯|음;그냥|副词|就、只是|그냥;갑자기|副词|突然|갑자기;생각나는|动词|想起来的、浮现在脑海中的|생각나다;이야기도|名词|话、想说的事情|이야기;있고|形容词（存在词）|有|있다;동기|名词|动力、动机|동기;부여|名词|赋予、给予|부여;영상|名词|视频|영상;보보다가|动词|看着、看的时候|보다;생각이|名词|想法、思绪|생각;많아지더라고요|动词|变多、增多|많아지다;정리되는|动词|被整理、理清|정리되다;것도|依存名词|情况、方面|것;많아지는|动词|变多|많아지다;되게|副词|很、非常、挺多|되게;보는데|动词|看|보다;살짝|副词|微微、有点儿|살짝;나도|代词|我也|나;뭐라고|疑问代词|什么、怎么说|뭐;되지|动词|行、可以|되다;솔직하게|形容词|坦率、诚实|솔직하다;말하면|动词|说|말하다;고민도|名词|烦恼也|고민;많고|形容词|很多，而且|많다;많은데|形容词|很多，可是／而|많다;다양한|形容词|各种各样的|다양하다;생각으로|名词|以想法、用想法|생각;책나|未知词|意思不明|책나;버섯|名词|蘑菇|버섯;먹어|动词|吃|먹다;버섯이|名词|蘑菇|버섯;그거|代词|那个|그거;봐야|动词|得看、必须看|보다;된다는데|动词|说是得、据说要|되다;건강이|名词|健康、身体|건강;좋아|形容词|好|좋다;광고에|名词|广告|광고;30|数词|30|30;거야|依存名词|是……的|거;됐죠|动词|好了吧、可以了吧|되다;이상했습니다|形容词|很奇怪、不对劲|이상하다;픈입니다|专有名词|“픈”|픈;애들아|名词|孩子们|애들;수고했다|动词|辛苦了|수고하다;서울|专有名词|首尔|서울;스위씨|名词（专名或称呼）|스위씨（所指对象）|스위씨;오랜만이다|名词|久违、隔了很久|오랜만;눈앞이|名词|眼前|눈앞;아름|动词（转写片段）|眼前影像晃动、发花|아른거리다;걸린다|动词|晃动、发花|아른거리다;분들도|名词（敬称）|各位、人们也|분;열심히|副词|热火朝天地、起劲地|열심히;놓은|动词|玩、活跃互动|놀다;맞아|动词|对、没错|맞다;아니잖아|形容词（否定系词）|不是|아니다;깜짝이야|感叹词|吓我一跳|깜짝이야;이것도|指示代词|这个也|이것;뜨네|动词|弹出来、显示出来|뜨다;갖고|动词|因为这个、拿这个来说|가지다;리스테린|专有名词|李施德林（品牌名）|리스테린;뜨던데|动词|弹出来、显示出来|뜨다;여기|指示代词|这里|여기;아티스트|名词|艺人|아티스트;맞춤면|名词|定制型、量身定制的|맞춤형;길어|形容词|长|길다;떴다|动词|出来了、显示出来了|뜨다;콧방귀|名词|哼鼻子的声音|콧방귀;어우|感叹词|哎哟、哇|어우;이번엔|名词|这次|이번;정말|副词|真的、实在|정말;넣으라|动词|放进去|넣다;놀더라고요|动词|玩|놀다;우리|冠形词|我们的、咱们的|우리;엔진들이|名词|ENGENE 们，粉丝名|엔진;재밌었어|形容词|有意思|재밌다;짱이었습니다|名词|绝了、最棒|짱;이래야지|形容词|就该这样|이렇다;밀란|专有名词|米兰|밀란;여덟|数词|八（具体所指不明）|여덟;쇼|名词|秀、时装秀|쇼;가기|动词|去|가다;쇼로|名词|去秀场、朝秀场|쇼;출발|名词|出发|출발;5분|名词（时间单位）|5分钟|5분;전입니다|名词|之前|전;직전입니다|名词|即将……之前、临近……之时|직전;5분도|名词（时间单位）|连5分钟|5분;남았어요|动词|剩下、剩余|남다;어제도|名词（时间状语）|昨天也|어제;벤진분들이|名词|粉丝们，很可能指 ENGENE 粉丝|벤진분（语境推测为엔진분）;굉장히|副词|非常、相当|굉장히;많이|副词|很多、大量地|많이;와주셨어요|动词|特意来了、来到这里|오다（와주다）;매장에|名词|到店里、在店里|매장;어제|名词（时间状语）|昨天|어제;비도|名词|雨也、还下雨|비;왔는데|动词|下了雨|오다;오늘도|名词|今天也|오늘;다행히|副词|幸好、幸运地|다행히;비가|名词|雨|비;다행|名词|幸好、万幸|다행;얼마나|副词|多少、多么|얼마나;올지|动词|会来多少、是否会来|오다;기대해|动词|期待|기대하다;보겠습니다|辅助动词|试着看看、拭目以待|보다;조장해|动词|来带头；当组长|조장하다;1년|数量短语|一年|1년;만에|助词短语|时隔……之后|만;기대돼요|动词|令人期待；很期待|기대되다;오늘은|名词|今天|오늘;날씨가|名词|天气|날씨;좋아서|形容词|因为好|좋다;시원해요|形容词|凉爽|시원하다;좋아요|形容词|好；令人满意|좋다;옷도|名词|衣服也|옷;예쁘고|形容词|漂亮，而且|예쁘다;시즌|名词|这一季；季节|시즌;기네|形容词|好长啊|길다;오랜만에|副词|时隔很久；久违地|오랜만에;오는만큼|动词活用形|既然来了；正因为来|오다;조해도|动词|即使喜欢也（疑似转写）|좋아하다;되려고|动词|想变得；为了成为|되다;어제만|名词|就拿昨天来说|어제;왔었거든요|动词|下过呢|오다;약간|副词|有点儿；稍微|약간;손나기|名词|阵雨|소나기;같이|副词|像……一样|같이;왔었는데|动词|当时下过，可是|오다;아예|副词|完全；干脆|아예;해가|名词|太阳|해;반짝반짝해서|动词|闪闪发亮，所以|반짝반짝하다;재밌실|形容词活用形|会觉得有趣的|재미있다;유럽토|名词短语|欧洲巡演|유럽 투어;돌랐는데|动词|巡回过；跑过一圈|돌다;이탈리아|专有名词|意大利|이탈리아;왔잖아요|动词|来了嘛|오다;밀란노|专有名词|米兰|밀라노;와가지고|动词|来到|오다;좋습니다|形容词|好；开心；满意|좋다;으흠|感叹词|嗯；哼嗯|으흠;안녕|感叹词|你好；嗨|안녕;헬로|感叹词|你好；嗨|헬로;순|专有名词|被称呼者的名字或昵称|순;우와|感叹词|哇|우와;일하고|动词|工作|일하다;있다고|辅助动词|正在|있다;볼|动词|看|보다;얼굴이|名词|脸|얼굴;반적이|名词|一半、半边|반쪽;됐다고|动词|变成|되다;그래|感叹词（应答语）|这样啊、好吧|그래;저|代词|我|저;할|动词|要说的|하다;말이|名词|话、事情|말;있는데|形容词|有|있다;오늘|名词|今天|오늘;머리|名词|头发|머리;자른|动词|剪了的|자르다;그래서이|连接副词|所以……|그래서;뒤를|名词|后面、后脑勺一带|뒤;짜른게|动词加依存名词|剪过的样子|자르다;티가|名词|痕迹、迹象|티;나죠|动词|显现、看得出来|나다;뭐|代词|什么|뭐;찍고|动词|拍了、拍摄后|찍다;온|动词|回来的|오다;거임|依存名词+系词名词形|是……这回事吗|것;찹|拟声词（语义待确认）|语义不明的短促声响|찹;왔어요|动词|回来了|오다;찍은|动词|拍的、拍下的|찍다;한참|名词|好一阵子、很久|한참;뒤에|名词|之后、以后|뒤;나가는|动词|公开的、放出的|나가다;콘텐츠|名词|内容|콘텐츠;하지만|接续副词|但是|하지만;왔다|动词|回来了|오다;지냈죠|动词|过得、生活得|지내다;제이형이랑|专有名词+名词|和Jay哥|제이 형;니키가|专有名词|Ni-ki|니키;라이브를|名词|直播|라이브;했지|动词|做了来着|하다;승형|专有名词|人名，具体汉字写法无法仅凭这行韩文确定|승형;아닌데|形容词|不是啊|아니다;오랜만이죠|名词谓语|好久不见了呢|오랜만이다;쉬다가네|动词短语|休息着、休息后走|쉬다 가다;셨습니다|词尾片段|（尊称主语）……了|-시-;얼마|代词|多久、多少|얼마;전에|名词|之前|전;저기|指示代词|那个|저기;계약하고|动词|签合同、签约|계약하다;개강을|名词|开学、开始上课，多指大学|개강;했더라고요|动词|已经做了；这里指已经开学|하다;힘들어|形容词|累、辛苦|힘들다;하더라고|动词|做；此处承接前文，具体动作省略|하다;동생도|名词|弟弟或妹妹|동생;힘들어하더라고요|动词|感到累、显得辛苦|힘들어하다;계약|名词|合同、签约|계약;실태|名词|实际情况、现状|실태;사춘기|名词|青春期|사춘기;소녀라|名词|少女|소녀;닉네임이|名词|昵称|닉네임;그건데|指示代词|是那个|그것이다;계하기|动词（疑似）|意思不明，疑似与开学有关|계하기（原形不明）;싫대|形容词|讨厌、不喜欢、不想|싫다;방학기|名词|假期、放假期间|방학기;좋지|形容词|好、不错|좋다;종강만을|名词|结课、学期结束|종강;기다리고|动词|等待|기다리다;하지|动词|做；此处承接结课话题|하다;하죠|动词|做、进行，这里承前指结课|하다;종강은|名词|学期结束、结课|종강;8월쯤에|名词|8月份左右|8월;하나네|动词|做、进行，承前指结课安排|하다;고등학교처럼|名词|像高中一样|고등학교;대학교도|名词|大学也|대학교;6월에|名词|在6月|6월;라이브|名词|直播|라이브;켰어요|动词|开了、开启了|켜다;싶었어요|辅助形容词|一直想|싶다;빨리|副词|快地|빨리;올라가서|动词|往上刷、不断出现|올라가다;읽겠어요|动词|读、看完|읽다;밥은|名词|饭|밥;먹었어요|动词|吃了|먹다;저는|代词|我|저;먹어서|动词|吃|먹다;배고파요|形容词|饿|배고프다;이|冠形词|这|이;노래|名词|歌|노래;들으면|动词|听|듣다;그때|名词|那时候|그때;생각나지|动词|想起、浮现|생각나다;않아요|辅助动词|不、不会|않다;걱정해|动词|担心|걱정하다;고마워요|形容词|谢谢；感激|고맙다;괜찮아졌어요|形容词|变好了；没事了|괜찮다;앨범|名词|专辑|앨범;준비하느라|动词|准备|준비하다;요즘|名词|最近|요즘;정신이|名词|精神；注意力|정신;하나도|数词|一点儿也|하나;없어요|形容词|没有|없다;덕분에|名词|多亏；托……的福|덕분;무대|名词|舞台；舞台表演|무대;때마다|名词|每当……时；每次|때;힘이|名词|力气；力量|힘;나요|动词|涌现；产生|나다;여기까지|指示代词|到这里为止|여기;조만간|副词|不久；过不了多久|조만간;올게요|动词|来|오다;자요|动词|睡觉|자다;이래|动词|这样做；表现成这样|이러다;얘가|代词|这孩子；这家伙|얘;잠깐만요|副词|稍等一下；等一会儿|잠깐;여기서|指示代词|在这里|여기;거의|副词|几乎；差不多|거의;밀린다|动词|被推；被挤|밀리다;와이파이|名词|Wi-Fi|와이파이;연결이|名词|连接|연결;틀려고|动词|播放、放|틀다;하는데|动词|正打算这样做，却……|하다;되네|动词|行、成功，此处指连上|되다;이럴까요|形容词|这样、如此|이렇다;되겠다|动词|行、成功|되다;간에|惯用成分|与“아무튼”连用，不单独译出|간에;6주년이지|名词加指定词|是六周年|6주년이다;않습니까|补助形容词|不是吗|않다;그렇기|形容词|这样、如此|그렇다;때문에|依存名词|因为、由于|때문;내일이|时间名词|明天|내일;공연이기도|名词|演出|공연;해서|动词|因为……所以|하다;켰습니다|动词|开了、打开了|켜다;샤워했냐|动词|洗澡了吗|샤워하다;했어요|动词|做了，此处指洗了|하다;밥|名词|饭|밥;먹고|动词|吃了、吃完后|먹다;먹자마자|动词|一吃完就|먹다;벌써|副词|都已经|벌써;6주년|名词|6周年|6주년;그러니까요|副词（应答语）|可不是嘛、就是说啊|그러니까;시간|名词|时间|시간;참|副词|真、实在|참;빠르죠|形容词|快，对吧|빠르다;일본|专有名词|日本|일본;오자마자|动词|一到就|오다;쉬고|动词|休息，然后|쉬다;생일이네요|名词＋系词|是生日|생일이다;슥|副词（拟态词）|唰地；一下子|슥;지나갔는데|动词|过去了|지나가다;하러|动词|来做；来开|하다;추-축하를|名词|祝-祝福|축하;해|动词|送上；做|하다;감사합니다|动词|感谢|감사하다;해피|形容词（外来词）|快乐的；幸福的|해피;벌스|名词（外来词）|生日的前半部分|벌스;데이|名词（外来词）|日；天|데이;1년이|名词|一年|1년;가는|动词|流逝、过去|가다;작년|名词|去年|작년;지나고|动词|过去、度过|지나다;보니까|动词|回头一看、经历后发现|보다;후딱|副词|嗖地一下、飞快地|후딱;지나가는|动词|过去、流逝|지나가다;이룬|动词|实现的、达成的|이루다;게|依存名词|事情、东西|것;저야|代词|我嘛、就我而言|저;많으니까|形容词|多、很多|많다;행복한|形容词|幸福的|행복하다;생일인|名词|生日|생일;배경은|名词|背景|배경;얼음|名词|冰|얼음;왕자라|名词|王子|왕자;결정들이|名词|结晶体、冰晶|결정;있는|形容词|有的、存在的|있다;그런|冠形词|这样的、那样的|그런;배경으로|名词|背景|배경;준비를|名词|准备|준비;주셨어|动词|为我做、帮忙做|주다;항상|副词|一直、总是|항상;예쁘게|形容词|漂亮地、好看地|예쁘다;준비해|动词|准备|준비하다;주셔|辅助动词|为我们做、给我们做|주다;지내고|动词|过日子、生活|지내다;있죠|辅助动词|正在……吧|있다;어저그|时间名词|昨天|어제/어저께（推测）;이틀|名词|两天|이틀;전|名词|前、之前|전;전인가|名词|是……前吗|전;컴백|名词|回归|컴백;나간|动词|参加、出演的|나가다;나갔는데|动词|参加了、出演了|나가다;재밌던데|形容词|挺有意思的|재미있다;씨|感叹词|真是的|씨;괜히|副词|白白地、不该地、没事找事地|괜히;만졌다|动词|碰了、摸了|만지다;완전히|副词|完全、彻底|완전히;정리됐네|动词|整理好了、被整理完了|정리되다;갔어|动词|去了、不见了|가다;유튜브|专有名词|YouTube|유튜브;노래가|名词|歌、音乐|노래;나오니|动词|出来、播放出来|나오다;이러면|动词|这样做、变成这样|이러다;되는데요|动词|行、可以（与안连用为“不行”）|되다;올라|动词活用形|咦？／上来了吗？|오르다;나올까요|动词|出来、播放出来|나오다;나오네요|动词|出来、播放出来|나오다;그러면|接续副词|那么、那就|그러면;폰으로|名词|手机|폰;틀도록|动词|播放、打开|틀다;하겠습니다|动词|做、实行|하다;중요하구만|形容词|重要|중요하다;중요하지|形容词|重要|중요하다;오랜만이네요|名词|好久、久违|오랜만;이상해졌어|动词|变奇怪了|이상해지다;큰일|名词|大事、麻烦事|큰일;났네|动词|出了、发生了|나다;망했다|动词|毁了、搞砸了|망하다;하려|动词|想做、打算弄|하다;했더니만|动词|本来打算、原想|하다;망했네|动词|搞砸了|망하다;대충|副词|大概地、马马虎虎地|대충;요|冠形词|这、这么|요;정도면|名词|程度、地步|정도;되고요|动词|就可以、就行|되다;왜요|副词|为什么|왜;시간이|名词|时间|시간;달라요|形容词|不一样、不同|다르다;응|感叹词|嗯？|응;공개|名词|公开、发布|공개;예정입니다|名词|预定、预计|예정;얘들아|名词|孩子们、大家|얘;활동도|名词|活动也|활동;수고했어|动词|辛苦了|수고하다;첫|冠形词|第一、第一个|첫;번째|依存名词|第……个|번째;댓글입니다|名词|评论|댓글;화면이|名词|画面|화면;뜨는데|动词|显示、出现|뜨다;어떻게|副词|怎么、怎么办|어떻게;화면|名词|画面|화면;떠|动词|显示、出来|뜨다;느린가|形容词|慢|느리다;봐요|补助动词|好像、看来|보다;옆에|名词|在旁边|옆;된다|动词|可以了、成功了|되다;인사드리겠습니다|动词|向大家问好|인사드리다;모두|副词|大家一起|모두;아이원츄입니다|名词加系词|是“I Want You”|아이원츄이다;끝|名词|结束|끝;오예|感叹词|耶|오예;브라보|感叹词|太棒了|브라보;고생|名词|辛苦、劳累|고생;많으셨습니다|形容词|很多|많다;뭐냐|代词加系词|叫什么来着|무엇이다;투|名词|巡……|투어;투어|名词|巡演|투어;겹쳐|动词|重叠、撞期|겹치다;길게|形容词|长长地、更久地|길다;느껴졌어요|动词|感觉起来、觉得|느껴지다;그렇죠|形容词|是那样、对|그렇다;투어를|名词|巡演|투어;중간에|名词|中途、中间|중간;적은|依存名词|做过某事的经历或情况|적;처음인|名词|第一次|처음;그렇지|形容词|是这样、没错|그렇다;1주차|名词短语|第一周|1주차;음반|名词|专辑、唱片|음반;없을|形容词|没有、尚未推出|없다;때|名词|时候|때;갔다가|动词|去了之后|가다;와서|动词|回来、来到|오다;제목이|名词|标题|제목;강렬하네|形容词|强烈的、醒目的|강렬하다;인사하겠습니다|动词|打招呼、问候|인사하다;엔플라잉입니다|专有名词|N.Flying（组合名）|엔플라잉;엔플라잉|专有名词|N.Flying（组合名）|엔플라잉;축하드립니다|动词|恭喜、祝贺|축하드리다;축하합니다|动词|恭喜、祝贺|축하하다;연말에|名词|年末|연말;우리가|代词|我们|우리;데뷔를|名词|出道|데뷔;그런지|形容词|是否那样|그렇다;생각보다|名词|想象、预想|생각;기념일이|名词|纪念日|기념일;느리게|形容词|慢地|느리다;찾아오네요|动词|到来、来临|찾아오다;엄청|副词|非常、特别|엄청;느립니다|形容词|慢|느리다;메이크업했네|动词|化妆了|메이크업하다;생얼이네요|名词|素颜|생얼;생얼이지|名词|素颜|생얼;선아|专有名词|善（人名）|선;피부|名词|皮肤|피부;광이|名词|光泽|광;미쳤는데|动词|绝了；好得夸张|미치다;야|感叹词|喂；呀|야;자막|名词|字幕|자막;정확하게|形容词|准确地|정확하다;나온다|动词|显示出来；出现|나오다;시작했다|动词|开始了|시작하다;라이브가|名词|直播|라이브;자리|名词|座位|자리;엔나잇|专有名词|엔나잇（名称）|엔나잇;오드|专有名词|오드（名称）|오드;팬입니다|名词|粉丝|팬;방송입니다|名词|直播、节目|방송;어젠가|时间名词|昨天|어제;했죠|动词|做过、说过，具体动作承前省略|하다;성운|专有名词|成云，人名|성운;제이|专有名词|Jay，人名|제이;선호|专有名词|善浩，人名|선호;형이|名词|哥哥|형;셋이서|数词|三个人一起|셋;아이원츄를|专有名词|《I Want You》，歌名|아이원츄;추천하고|动词|推荐|추천하다;왔더라고요|动词|来、过来|오다;같은|形容词|像……这样的|같다;경우는|名词|情况|경우;나머지|名词|剩下的、其余的|나머지;곡인|名词|首，歌曲的量词|곡;돈|专有名词|Don't，歌名的一部分|돈;스탑|专有名词|Stop，歌名的一部分|스탑;아이|专有名词|I，歌名的一部分|아이;러브|专有名词|Love，歌名的一部分|러브;잇|专有名词|It，歌名的一部分|잇;중점적으로|名词|重点地|중점적;여러분들께|名词|各位、大家|여러분;소개해|动词|介绍|소개하다;드릴까|补助动词|为对方做，表谦让|드리다;합니다|补助动词|打算做|하다;들어|动词|听|듣다;볼까요|补助动词|试着做|보다;듣고|动词|听|듣다;있었죠|补助动词|正在持续|있다;맞습니다|动词|对、没错、符合事实|맞다;개인적으로|名词|就个人而言|개인적;형|名词|哥哥（男性对年长男性的称呼）|형;취향이에요|名词+系词|是喜好、取向吗|취향;이거를|指示代词|这个|이거;데모를|名词|demo、小样|데모;들려|动词|让对方听、播放给对方听|들리다;드리겠지만|补助动词|谦逊地为对方做，但……|드리다;예전부터|名词|从以前、很早以前|예전;좋아하던|动词|一直喜欢的|좋아하다;분의|名词|那位、那个人|분;데모여서|名词+系词|因为是 demo，所以……|데모;신기했어요|形容词|神奇、不可思议|신기하다;연생|名词（缩略语）|练习生|연습생;바지님|专有名词|Bazzi（歌手）|바지;불렀는데|动词|唱过、唱了|부르다;그렇구나|形容词|原来是这样|그렇다;인사할까요|动词|要打招呼吗|인사하다;인사죠|名词+系词|当然是打招呼、当然得打招呼|인사;네네|感叹词|对对、是是|네;라이브는|名词|直播|라이브;앤트라이트로|专有名词|“앤트라이트”（名称，具体所指需结合直播画面）|앤트라이트;플레이스트를|名词|歌单、播放列表|플레이스트;들으면서|动词|听着|듣다;토크를|名词|聊天、谈话|토크;하는|动词|进行、聊|하다;라이브인데네|名词|直播|라이브;곡은|名词|歌曲|곡;아이원추로|专有名词|《아이원추》（曲名）|아이원추;시작을|名词|开始|시작;얘기하면|动词|聊天、说话|얘기하다;생긴|动词|新产生的、新出现的|생기다;신규|名词|新的、新推出的|신규;컨텐츠입니다|名词|内容|컨텐츠;멘트를|名词|直播时说的话、串词|멘트;컨텐츠|名词|内容|컨텐츠;들리죠|动词|听得见、声音传来|들리다;더로이|未知词|意思无法确定，疑似人名或误记|더로이（疑似转写）;보셨겠구나|动词|应该已经看过了|보다;올라갔더라고요|动词|上传了；发布出来了|올라가다;스춤|名词（疑似转写）|疑似指舞蹈|춤（疑似）;티저|名词|预告片；预告内容|티저;나올|动词|将要出来；将要发布|나오다;스|迟疑声|嗯……|스;자켓을|名词|外套；夹克|재킷;들고|动词|拿着|들다;걸가|依存名词与疑问词尾的组合（疑似转写）|会是……吗；是……吗|것일까（걸까，疑似）;나왔더라고요|动词|已经出来了；已经发布了|나오다;어떤|冠形词|什么样的；哪一种|어떤;안문지는|名词与嵌入疑问成分的组合（疑似转写）|是什么编舞|안무인지（疑似原意）;모나요|动词|不知道吗|모르다（疑似모르나요）;말씀드린|动词（谦敬）|我所说的|말씀드리다;마마는|专有名词（疑似）|疑似指MAMA颁奖礼|마마;100%|数量词|百分之百|100%;보여준|动词|展示出来的；给人看的|보여주다;건|依存名词|……这件事|것;아니다|形容词（否定判断词）|不是|아니다;나|代词|我|나;끝나자마자|动词|一结束就|끝나다;정신|名词|神志；头脑|정신;없으니까|形容词|因为顾不上；因为脑子一片空白|없다;바로|副词|马上；直接|바로;가가지고|动词|过去之后；就去了|가다;인형도|名词|连玩偶都|인형;빼고|动词|摘下；取下|빼다;그러니까|连接副词|所以说；就是说|그러니까;인형|名词|玩偶|인형;꼬여가지고|动词|缠住；扭在一起|꼬이다;옷|名词|衣服|옷;안에서|名词|在里面|안;무대도|名词|舞台也|무대;준|专有名词|준（人名）|준;준이랑|专有名词|和준|준;준비했잖아요|动词|不是准备了嘛|준비하다;요소들도|名词|各种元素也|요소;많았고|形容词|很多，而且|많다;준비했는데|动词|准备了，而……|준비하다;좋아하셨지만|动词|（大家）很喜欢，但|좋아하다;사실상|副词|实际上|사실상;대상을|名词|大赏|대상;받았으니까|动词|因为拿到了|받다;대상에|名词|关于大赏|대상;대해서|动词|关于；针对|대하다;이야기해주시더라고요|动词|跟我们聊了……呢|이야기해 주시다;힘들었어요|形容词|很累；很辛苦|힘들다;힘들었어|形容词|好累；辛苦了|힘들다;소매야|名词+系词|是袖子|소매이다;소매|名词|袖子|소매;장갑이|名词|手套|장갑;잉크가|名词|墨水|잉크;먹는|动词|在吃、吞|먹다;줄|依存名词|以为的那种情况|줄;알았어|动词|当时以为|알다;재밌었어요|形容词|有意思|재미있다;무대는|名词|舞台|무대;300명|数词+量词|300个人|300명;신기해|形容词|神奇、不可思议|신기하다;신기하게|形容词|说来神奇、令人惊讶地|신기하다;댓글로|名词|通过评论|댓글;제일|副词|最|제일;준비하지|动词|准备|준비하다;연출도|名词|演出编排也|연출;신박한|形容词|新颖别致的|신박하다;많았어|形容词|很多|많다;했어|动词|做了|하다;집중해서|动词|集中注意力|집중하다;보라는|动词|让看的、叫人看的|보다;이해가|名词|理解|이해;되셨어|动词|理解了|되다;확실히|副词|确实、明确地|확실히;듄이랑|专有名词|和《沙丘》|듄;콜라보를|名词|合作、联名合作|콜라보;했으니까|动词|因为做了|하다;듄의|专有名词|《沙丘》的|듄;스토리도|名词|故事也|스토리;보여주면서|动词|一边展现给人看|보여주다;안에|名词|在里面|안;저희의|代词|我们的|저희;보여주니까|动词|因为展现|보여주다;많은|形容词|很多的|많다;들어갔던|动词|融入了的、进去过的|들어가다;다채로운|形容词|丰富多彩的|다채롭다;무대가|名词|舞台|무대;나오지|动词|呈现出来、推出|나오다;않았나|辅助动词|不是……吗、没有……吗|않다;듄|专有名词|《沙丘》|듄;쓰리도|名词|3也、第三部也|쓰리;12월|名词|12月|12월;6일인가|名词|6号还是|6일;3일인가에|名词|在3号|3일;나온다고|动词|说会推出、说会上映|나오다;하니까|动词|因为听说、因为有人说|하다;머리가|名词|头发、头|머리;빼빼로|专有名词|Pepero 巧克力棒|빼빼로;데이죠|名词|是……日吧|데이;짜잔|感叹词|锵锵、当当当当|짜잔;받았어요|动词|收到了、得到了|받다;회사|名词|公司|회사;직원분들한테|名词|职员们、工作人员们|직원분;오리지널|名词|原版、原始版本|오리지널;포엥크|感叹词|含义不明确的随口发声|포엥크;어떡하냐|动词|怎么办|어떡하다;누드|名词|裸色|누드;넘겨|动词|翻过、跳过|넘기다;버릴까|助动词|干脆做完、彻底处理掉|버리다;안경이|名词|眼镜|안경;있긴|形容词|有|있다;하거든요|助动词|确实是、的确|하다;싸모님|名词|夫人、太太|사모님;같나|形容词|像、看起来像|같다;분들한테|名词|各位、人们|분;받았다|动词|收到了|받다;했다고|动词|说过|하다;내가|代词|我|나;됐네|动词|到了、满了|되다;최애|名词|最喜欢的|최애;뭐냐고요|疑问代词与指定词的结合形|是什么吗|뭐이다;왜냐하면은|连接副词|因为|왜냐하면;양이|名词|分量|양;맛있으니까|形容词|好吃|맛있다;맛있죠|形容词|好吃嘛|맛있다;맛있는데|形容词|好吃，但是|맛있다;가격에|名词|价格|가격;거를|依存名词|东西、份量|것;먹을|动词定语形|吃的|먹다;있었었던|补助形容词定语形|曾经能够|있다;같아서|形容词|好像|같다;그때는|时间名词|那时候|그때;좋아했죠|动词|喜欢了嘛|좋아하다;지금은|时间名词|现在|지금;화이트|名词|白色|화이트;쿠키를|名词|饼干|쿠키;가격이|名词|价格|가격;어두운|形容词|暗的|어둡다;감안을|名词|体谅、考虑到|감안;줘|补助动词|请为我做|주다;밥이|名词|饭、餐食|밥;냥|副词|就、只是|그냥（推测）;먹기|动词|吃|먹다;끌까|动词|关掉，结合语境指关直播|끄다;고민|名词|纠结、考虑|고민;중|依存名词|正在……中|중;조명도|名词|灯光也、连灯光也|조명;좀고|副词加连接成分（不完整）|有点……|좀（后接成分不明）;딴|冠形词|别的、另外的|딴;내|代词|我的|나;못부여|不明|无法确定|不明;모주랑|名词加助词（推测）|若按字面理解是“和모주”，但语境不明|모주（推测）;이거랑|代词|这个和|이것;페이버릿|名词（外来语）|最爱、最喜欢的|페이버릿;푸딩|名词|布丁|푸딩;맛있거든|形容词|很好吃|맛있다;먹진|动词|吃|먹다;않을|补助动词|不、不会|않다;거고|依存名词|将会……，而且|것;적당히|副词|适当地、适量地|적당히;네가|代词|你|너;조명이야|名词|灯光、照明|조명;노트북을|名词|笔记本电脑|노트북;요번에|名词|这次|요번;가져와서|动词|带过来|가져오다;원래|名词（作状语用）|平时、本来|원래;노트북에다가|名词|笔记本电脑|노트북;대고|动词|凑近、对着|대다;밝기로|名词|亮度|밝기;그걸|代词|那个、那件事|그것;후드티|名词|连帽衫|후드티;후드|名词|连帽、帽子|후드;집업이야|名词|拉链款外套、拉链衫|집업;매알이|名词（含义不明）|含义不明的词，疑为专名或转写有误|매알;울린다고|动词|说在响、说在回响|울리다;고래|名词|鲸鱼|고래;그치|形容词|对吧、是吧|그렇다;어두워|形容词|暗、深|어둡다;보이지|动词|看起来|보이다;조명|名词|灯光|조명;아마|副词|大概、也许|아마;찐|冠形词（俚语）|真正的、纯正的|찐;흑발하면|动词|变成黑发、留黑发|흑발하다;요런|冠形词|这样的|요런;느낌이지|名词|感觉|느낌;얼굴|名词|脸|얼굴;완전|名词（作副词用）|完全、简直|완전;야르라고|名词或感叹词（流行语）|“야르”，含义依粉丝语境而定|야르;야르|名词或感叹词（流行语）|“야르”|야르;이러지|动词|这样说、这样做|이러다;않아|辅助谓词|不……|않다;말고|动词活用形|不是那个、别那样|말다;아닌|形容词|不是的|아니다;말라고|动词|不要做|말다;할게|动词|做|하다;계십니까|动词|在、安在|계시다;2시|名词（时间表达）|2点|2시;반입니다|名词与系词结合形|半、30分|반;근데음|连接副词与感叹词|但是，嗯……|그런데 + 음;너트를|名词|螺母|너트;찍었거든요|动词|拍了|찍다;핸드폰|名词|手机|핸드폰;보다가|动词|看着看着|보다;엔노트|专有名词|EN-Note（内容名）|엔노트;찍어야|动词|必须拍|찍다;날이라서|名词|因为是……的日子|날;김에|依存名词|趁着这个机会、顺便|김;켜야겠다|动词|得打开、得开启|켜다;싶어|辅助形容词|心想、觉得|싶다;그때도|名词|那时候也|그때;멤버|名词|成员|멤버;위버스가|专有名词|Weverse（平台）|위버스;바뀌어|动词|变了、改版了|바뀌다;그거를|代词|那个（功能或界面）|그거;보는지|动词|看、查看|보다;모르|动词|不知道、不懂|모르다;모르겠더라고요|动词|不太懂、搞不明白|모르다;다행인데|名词|就太好了、就放心了，不过……|다행;느리네요|形容词|好慢、真慢|느리다;되데|动词活用形|行、可以|되다;아까|时间副词|刚才、不久前|아까;정원이|专有名词|祯元|정원;했구나|动词活用形|原来已经做了，此处指已经直播过了|하다;쉽기|动词名物化形|休息这件事|쉽다（疑为 쉬다）;짧게라도|形容词活用形|哪怕短暂地|짧다;얘기를|名词|话、聊天内容|얘기;할까|动词活用形|要不要做|하다;켰는데|动词活用形|打开了，此处指开了直播|켜다;어클랜드에|专有名词|奥克兰|어클랜드（标准拼写 오클랜드）;도시를|名词|城市|도시;도시가|名词|城市|도시;베가스인데|专有名词活用形|是拉斯维加斯|베가스;베가스만|专有名词|只要拉斯维加斯这一站|베가스;마치면|动词活用形|如果完成、等完成|마치다;남북미|名词|南美洲和北美洲|남북미;끝이|名词|结束、终点|끝;납니다|动词活用形|到来、发生，此处指结束|나다;엔너트|专有名词|转写不清，疑似某个节目或活动名称|엔너트;얘기했던|动词定语形|曾经聊过的|얘기하다;거랑|依存名词活用形|和……所聊的内容|거;비싼|形容词定语形|相似的|비싸다（疑为 비슷하다）;내용이|名词|内容|내용;될|动词定语形|将会成为、会是|되다;입니다|判断词|是|이다;부상|名词|釜山（站的演出）|부산（按上下文推测）;끝났습니다|动词|结束了|끝나다;이틀간에|名词|两天的、为期两天的|이틀간;부상권은|名词|釜山演唱会|부산콘（推测）;끝났고|动词|结束了，而且……|끝나다;끝나고|动词|结束后|끝나다;부산|名词|釜山|부산;내려왔잖아요|动词|南下过来了嘛|내려오다;여기가|指示代词|这里|여기;한국인지|名词|是韩国|한국;미국인지|名词|是美国|미국;월드|名词|世界|월드;투어네요|名词|是巡演啊|투어;4|名词（转写误认）|巡演|투어（按上下文推测）;계속|副词|一直、不断|계속;왔다리|动词（口语变体）|来来……|오다（왔다리 갔다리 하다）;갔다리|动词（口语变体）|去去|가다（왔다리 갔다리 하다）;호텔에서|名词|在酒店里|호텔;한국|名词|韩语|한국말（按上下文推测）;하는게|动词|说、使用（韩语）这件事|하다;어색하긴|形容词|别扭、不习惯|어색하다;어색했어요|形容词|当时觉得别扭|어색하다;호텔|名词|酒店|호텔;외|名词|以外、外面|외;어쨌든|副词|反正、无论如何|어쨌든;부사에서|名词|在釜山|부산;단독|名词|单独、专场|단독;콘서트|名词|演唱会|콘서트;처음인데|名词|是第一次|처음;부사이|名词|釜山|부산;날씨도|名词|天气也|날씨;뜨겁지만|形容词|虽然热|뜨겁다;열기도|名词|现场热情也|열기;뜨워서|形容词|因为太火热|뜨겁다;무사히|副词|平安顺利地|무사히;이틀을|名词|两天|이틀;마쳤습니다|动词|结束了、完成了|마치다;부산이|名词|釜山|부산;응원이|名词|应援|응원;되게여|副词|特别、非常|되게;열정적이대요|形容词|听说很热情|열정적이다;저번에|名词|上次|저번;야구|名词|棒球|야구;형이랑|名词|和哥哥一起|형;하잖아요|动词|不是说过……嘛|하다;LG랑|专有名词|和 LG 队|LG;어디였지|疑问代词|是哪里、是哪支队|어디;롯데였나|专有名词|是乐天队吗|롯데;롯데가|专有名词|乐天队|롯데;부산이죠|专有名词|釜山|부산;응원|名词|应援|응원;그게|代词|那个|그것;세대|形容词|很强、很热烈|세다;롯데분|名词短语|乐天那位、乐天那边的人|롯데분;거기가|代词|那里|거기;서울에서|专有名词|首尔|서울;했잖아|动词|做了、举行了|하다;콘서트하고|动词|开演唱会|콘서트하다;밥을|名词|饭|밥;룸|名词|房间、客房|룸;서비스|名词|服务|서비스;스테이크|名词|牛排|스테이크;제이크|专有名词|Jake（人名）|제이크;공간이|名词|空间、地方|공간;협소해|形容词|狭窄的|협소하다;보통은|名词|通常、一般情况|보통;데다가|名词|地方、位置|데;올리고|动词|放上去、架上去|올리다;협소해서|形容词|狭窄|협소하다;테이블에|名词|桌子|테이블;올려놓고|动词|放好、搁在上面|올려놓다;컨디션|名词|身体状态、精神状态|컨디션;어때요|形容词|怎么样|어떻다;좋아졌어요|动词|变好了、好转了|좋아지다;코로나|名词|新冠|코로나;걸려|动词|感染、得了|걸리다;걸려서|动词|得了、感染了|걸리다;하다가|动词|受了……之后|하다;나왔어|动词|按语境是好转了；字面是出来了|나오다;나은|动词|好转的、好一些的|낫다;느낌|名词|感觉|느낌;코로나가|名词|新冠|코로나;감기라고|名词|是感冒|감기;하더라고요|动词|听说、据说、他们说|하다;감기보다는|名词|比感冒|감기;세긴|形容词|强的、厉害的|세다;한데|辅助动词|虽然……但……|하다;요즘에는|名词|最近|요즘;한다고|动词|说|하다;미국|专有名词|美国|미국;왔을|动词|来到|오다;딱|副词|正好、恰恰|딱;2주|名词|两周|2주;넘게|动词|超过|넘다;고생하다가|动词|受折腾、吃苦头|고생하다;옛날에|名词|以前、那时候|옛날;걸렸을|动词|感染了|걸리다;그때보다|名词|比那时候|그때;덜|副词|没那么、较不|덜;아프긴|形容词|疼、难受|아프다;하더라|辅助动词|确实是|하다;처음에|名词|第一次、起初|처음;때는|依存名词|时候|때;죽을|动词|死|죽다;뻔했는데|辅助形容词|差点|뻔하다;번인가|依存名词|次|번;세|数词|三|세;번|依存名词|次|번;걸렸나|动词|感染过|걸리다;with|介词|和、跟|with;me|代词|我|me;음악|名词|音乐|음악;came|动词|出来|come;out|副词|向外、出来|out;different|形容词|不一样的、不同的|different;how|疑问副词|怎么、如何|how;life|名词|人生|life;is|动词|是|be;I|代词|我|I;still|副词|依然、仍然|still;money|名词|钱|money;there|副词|在那里|there;you|代词|你|you;know|动词|知道、懂|know;노이|名词|歌（按语境推测）|노이（疑为 노래）;가라|动词|走、去|가다;쓴게|动词|写好的那个|쓰다;들지|动词|拿起、举起|들다;먹었는데|动词|吃|먹다;났습니다|动词|出现、发生、长出|나다;voice|名词（英语）|声音|voice;오게|动词|来|오다;입술이|名词|嘴唇|입술;빨게요|形容词|红|빨갛다;탁|名词（残缺形式）|意思不明，疑似 탁자 的截断|탁;빨갛지|形容词|红|빨갛다;believe|动词（英语）|相信|believe;my|限定词（英语）|我的|my;연말|名词|年末、年底|연말;계신가요|动词（敬语形式）|在、正在|계시다";
+/* ===== word explanation engine: local lexicon + Korean morphology =====
+   Every tapped word gets a Chinese explanation: meaning, part of speech /
+   dictionary form, and its grammatical role in this sentence. Layers:
+   1) hand-written core lexicon (lemmas + common colloquial forms)
+   2) surfaces harvested from the sentences that already carry human
+      token analysis in the subtitle data
+   3) morphology: strip particles / endings, restore verb & adjective
+      dictionary forms (incl. ㅂ/ㄷ/ㅅ/르/ㅎ irregulars, 하다/되다/이다,
+      attributive -ㄴ/-은/-는, past -았/었, honorific -시-, -게/-히…)
+   4) compounds, numbers+counters, names, loanwords
+   5) honest structural breakdown for ASR garble / unknown names —
+      never a blank "not analysed yet" placeholder. */
+var LEX={},LEX_AUTO={};
+function lexLoad(src,auto){String(src||"").split(/[;\n]/).forEach(function(e){
+ e=e.trim();if(!e)return;var p=e.split("|");if(p.length<3)return;
+ var w=p[0].trim(),pos=p[1].trim(),mean=p[2].trim(),lemma=(p[3]||"").trim();
+ if(!w||!mean)return;
+ if(auto){if(!LEX[w]&&!LEX_AUTO[w])LEX_AUTO[w]={pos:pos,meaning:mean,lemma:lemma||w,auto:true};return}
+ if(LEX[w]){if(LEX[w].meaning.indexOf(mean)<0)LEX[w].meaning+="；"+mean;return}
+ LEX[w]={pos:pos,meaning:mean,lemma:lemma||w}})}
+lexLoad(window.__LEX_SRC__||"",false);
+lexLoad(window.__LEX_AUTO_SRC__||"",true);
+function lexGet(w){return LEX[w]||LEX_AUTO[w]||null}
+function clean2(w){return String(w||"").replace(/[.,!?~…"'“”‘’()\[\]{}<>「」『』:;·•\-–—\/\\|@#$%^&*_+=]/g,"").trim()}
+/* hangul syllable helpers */
+function sylParts(ch){var c=ch.charCodeAt(0);if(c<0xac00||c>0xd7a3)return null;
+ var n=c-0xac00;return{cho:Math.floor(n/588),jung:Math.floor(n%588/28),jong:n%28}}
+function sylMake(cho,jung,jong){return String.fromCharCode(0xac00+cho*588+jung*28+jong)}
+function lastSyl(s){return s?s[s.length-1]:""}
+function dropBatchim(s){var p=sylParts(lastSyl(s));if(!p||!p.jong)return null;
+ return s.slice(0,-1)+sylMake(p.cho,p.jung,0)}
+function setBatchim(s,jong){var p=sylParts(lastSyl(s));if(!p)return null;
+ return s.slice(0,-1)+sylMake(p.cho,p.jung,jong)}
+function setVowel(s,jung){var p=sylParts(lastSyl(s));if(!p)return null;
+ return s.slice(0,-1)+sylMake(p.cho,jung,p.jong)}
+/* jung indices: ㅏ0 ㅐ1 ㅑ2 ㅒ3 ㅓ4 ㅔ5 ㅕ6 ㅖ7 ㅗ8 ㅘ9 ㅙ10 ㅚ11 ㅛ12 ㅜ13 ㅝ14 ㅞ15 ㅟ16 ㅠ17 ㅡ18 ㅢ19 ㅣ20 */
+var JUNG_A=0,JUNG_AE=1,JUNG_EO=4,JUNG_E=5,JUNG_YEO=6,JUNG_O=8,JUNG_WA=9,JUNG_OE=11,JUNG_U=13,JUNG_WO=14,JUNG_WE=15,JUNG_EU=18,JUNG_I=20;
+var JONG_G=1,JONG_N=4,JONG_D=7,JONG_R=8,JONG_M=16,JONG_B=17,JONG_S=19,JONG_SS=20,JONG_NG=21,JONG_J=22,JONG_H=27;
+/* possible dictionary stems for a conjugated stem fragment */
+function stemVariants(s){
+ var out=[],seen={};
+ function add(x,note){if(x&&x.length>=1&&!seen[x]){seen[x]=1;out.push({stem:x,note:note||""})}}
+ if(!s)return out;
+ add(s);
+ var last=lastSyl(s),p=sylParts(last);
+ /* contracted -아/어 forms -> stem */
+ var contract={"해":"하","돼":"되","봐":"보","줘":"주","와":"오","둬":"두","놔":"놓","쏴":"쏘","봐요":"보"};
+ if(contract[s])add(contract[s],"缩略活用");
+ if(s.length>=2&&contract[s.slice(-1)]&&"해돼봐줘와둬놔".indexOf(last)>=0)
+   add(s.slice(0,-1)+contract[last],"缩略活用");
+ /* -아/어 removal: 먹어->먹 좋아->좋 앉아->앉 */
+ if(p&&!p.jong&&(p.jung===JUNG_A||p.jung===JUNG_EO)&&s.length>=2)add(s.slice(0,-1),"-아/어形");
+ /* 워/와 -> ㅂ irregular (춥다/돕다) and 워->우 (배우다/세우다) */
+ if(p&&!p.jong&&(p.jung===JUNG_WO||p.jung===JUNG_WA)&&s.length>=2){
+   var b=setBatchim(s.slice(0,-1),JONG_B);if(b)add(b,"ㅂ不规则活用");
+   add(s.slice(0,-1)+sylMake(p.cho,JUNG_U,0),"-어形");}
+ /* ㅡ-drop: 아파->아프 바빠->바쁘 예뻐->예쁘 커->크 써->쓰 */
+ if(p&&!p.jong&&(p.jung===JUNG_A||p.jung===JUNG_EO)){var ev=setVowel(s,JUNG_EU);
+   if(ev)add(ev,"ㅡ脱落活用")}
+ /* ㅕ -> ㅣ : 마셔->마시 버려->버리 보여->보이 */
+ if(p&&!p.jong&&p.jung===JUNG_YEO){var v=setVowel(s,JUNG_I);if(v)add(v,"-어缩略形")}
+ /* ㅐ -> ㅏ/ㅓ/ㅗ : 해->하 돼 handled; 개->가? only via lexicon check */
+ if(p&&!p.jong&&p.jung===JUNG_AE){[JUNG_A,JUNG_EO,JUNG_O].forEach(function(j){
+   var x=setVowel(s,j);if(x)add(x,"缩略活用")})}
+ /* ㅔ -> ㅓ/ㅏ : 세? */
+ /* 르 irregular: 몰라->모르 불러->부르 달라->다르 */
+ if(s.length>=2&&p&&!p.jong&&(p.jung===JUNG_A||p.jung===JUNG_EO)&&p.cho===5){
+   var prev=s.slice(0,-1),pp=sylParts(lastSyl(prev));
+   if(pp&&pp.jong===JONG_R){var base=dropBatchim(prev);
+     if(base)add(base+"르","르不规则活用")}}
+ /* ㄷ irregular: 들어->듣 걸어->걷 물어->묻 */
+ if(s.length>=2&&p&&!p.jong&&(p.jung===JUNG_A||p.jung===JUNG_EO)&&p.cho===5){
+   var d=setBatchim(s.slice(0,-1),JONG_D);if(d)add(d,"ㄷ不规则活用")}
+ /* ㅅ irregular: 나아->낫 지어->짓 부어->붓 그어->긋 */
+ if(p&&!p.jong&&(p.jung===JUNG_A||p.jung===JUNG_EO)){
+   var sb=setBatchim(s,JONG_S);if(sb)add(sb,"ㅅ不规则活用")}
+ /* ㅎ irregular: 그래->그렇 어때->어떻 빨개->빨갛 */
+ if(p&&!p.jong&&(p.jung===JUNG_AE||p.jung===JUNG_E)){
+   var hb=setBatchim(s,JONG_H);if(hb)add(hb,"ㅎ不规则活用")}
+ /* past -았/었/였 whole syllable: 먹었->먹 좋았->좋 있었->있 */
+ if(s.length>=2&&p&&p.jong===JONG_SS&&(p.jung===JUNG_A||p.jung===JUNG_EO||p.jung===JUNG_YEO)
+    &&(p.cho===11))add(s.slice(0,-1),"过去式-았/었-");
+ /* past batchim ㅆ: 갔->가 했->해->하 봤->봐->보 몰랐->몰라->모르 */
+ if(p&&p.jong===JONG_SS){var nb=dropBatchim(s);
+   if(nb){add(nb,"过去式");stemVariants(nb).forEach(function(x){add(x.stem,"过去式"+(x.note?" + "+x.note:""))})}}
+ /* attributive -ㄴ: 한->하 간->가 잔잔한->잔잔하 큰->크 예쁜->예쁘 */
+ if(p&&p.jong===JONG_N){var nb2=dropBatchim(s);
+   if(nb2){add(nb2,"冠形词尾-ㄴ");stemVariants(nb2).forEach(function(x){add(x.stem,x.note)})}}
+ /* attributive -은: 먹은->먹 좋은->좋 많은->많 */
+ if(s.length>=2&&last==="은")add(s.slice(0,-1),"冠形词尾-은");
+ /* present attributive -는: 하는->하 먹는->먹 있는->있 */
+ if(s.length>=2&&last==="는")add(s.slice(0,-1),"冠形词尾-는");
+ /* retrospective -던: 하던->하 가던->가 먹던->먹 */
+ if(s.length>=2&&last==="던")add(s.slice(0,-1),"回想冠形词尾-던");
+ if(s.length>=2&&last==="든")add(s.slice(0,-1),"回想/选择-든");
+ /* future -ㄹ: 갈->가 할->하 볼->보 ; -을: 먹을->먹 */
+ if(p&&p.jong===JONG_R&&s.length>=1){var nb3=dropBatchim(s);
+   if(nb3&&nb3.length>=1)add(nb3,"冠形词尾-ㄹ（将来/可能）")}
+ if(s.length>=2&&last==="을")add(s.slice(0,-1),"冠形词尾-을（将来/可能）");
+ /* -게 adverbial: 재밌게->재밌 예쁘게->예쁘 편하게->편하 */
+ if(s.length>=2&&last==="게")add(s.slice(0,-1),"副词形-게");
+ /* -히 adverbial: 열심히->열심 확실히->확실 조용히->조용 */
+ if(s.length>=2&&last==="히")add(s.slice(0,-1),"副词形-히");
+ /* nominal -기: 하기->하 먹기->먹 보기->보 */
+ if(s.length>=2&&last==="기")add(s.slice(0,-1),"名词形-기");
+ /* nominal -음/ㅁ: 웃음->웃 믿음->믿 삶->살 꿈 handled direct */
+ if(s.length>=2&&last==="음")add(s.slice(0,-1),"名词形-음");
+ if(p&&p.jong===JONG_M&&s.length>=1){var nb4=dropBatchim(s);
+   if(nb4)add(nb4,"名词形-ㅁ")}
+ /* honorific -시-: 하시->하 가시->가 오시->오 보시->보 */
+ if(s.length>=2&&last==="시")add(s.slice(0,-1),"主体敬语-시-");
+ if(s.length>=2&&last==="신"){var nb5=dropBatchim(s);
+   if(nb5&&lastSyl(nb5)==="시")add(nb5.slice(0,-1),"敬语-시- + 冠形词尾-ㄴ")}
+ if(s.length>=2&&last==="실"){var nb6=dropBatchim(s);
+   if(nb6&&lastSyl(nb6)==="시")add(nb6.slice(0,-1),"敬语-시- + 冠形词尾-ㄹ")}
+ /* 셨 past honorific: 하셨->하 가셨->가 */
+ if(s.length>=2&&last==="셨")add(s.slice(0,-1),"敬语过去-셨-");
+ /* -이 copula stem: 학생이->학생 (handled by particles too) */
+ return out}
+/* look up a stem fragment as predicate (verb/adjective) or any word */
+function stemLookup(frag,predicateOnly){
+ var vars=stemVariants(frag);
+ for(var i=0;i<vars.length;i++){
+  var st=vars[i].stem,cands=[st,st+"다"];
+  /* 하다/되다/이다 compounds: 공부하->공부하다, 응원하->응원하다 */
+  for(var j=0;j<cands.length;j++){
+   var e=lexGet(cands[j]);if(!e)continue;
+   var isPred=/动词|形容词/.test(e.pos);
+   if(predicateOnly&&!isPred&&j===0&&!/하다$|되다$|이다$/.test(cands[j]))continue;
+   return{entry:e,lemma:e.lemma||cands[j],stem:st,note:vars[i].note,via:cands[j]}}}
+ /* auxiliary compounds: 해주다/해보다/먹어버리다/알려주다… */
+ var aux=frag.match(/^(.*?)(주|보|버리|놓|두|지|가|오|싶|계시|있|없|나다|대|쌓|젖히)$/);
+ if(aux&&aux[1].length>=1){
+  var baseHit=stemLookup(aux[1],true);
+  if(baseHit){var auxLemma=aux[2]+"다";
+   var auxMean={"주다":"…给","보다":"试着…","버리다":"…掉（彻底）","놓다":"…好","두다":"…好留着",
+     "지다":"变得…","가다":"渐渐…下去","오다":"渐渐…过来","싶다":"想…","계시다":"正在…（敬语）",
+     "있다":"正在…/…着","없다":"没有…","나다":"…出来","대다":"一直…","쌓다":"一直…","젖히다":"…开"}[auxLemma]||auxLemma;
+   return{entry:{pos:"动词",meaning:baseHit.entry.meaning+"（"+auxMean+"）"},
+     lemma:baseHit.lemma.replace(/다$/,"")+auxLemma,stem:frag,note:"辅助动词-"+auxLemma,via:frag}}}
+ /* noun + 하다/되다: 응원하다 not in lex but 응원 is */
+ var m=frag.match(/^(.*?)(하|되|이)$/);
+ if(m&&m[1].length>=1){var n=lexGet(m[1]);
+  if(n)return{entry:{pos:m[2]==="이"?"名词+系词":"动词",
+    meaning:n.meaning+(m[2]==="하"?"（做…）":m[2]==="되"?"（变得…/成为…）":"（是…）")},
+   lemma:m[1]+(m[2]==="하"?"하다":m[2]==="되"?"되다":"이다"),stem:frag,note:"",via:frag}}
+ return null}
+/* particles: [form, role explanation] longest first */
+var PARTICLES=[
+ ["으로부터","起点助词：从…（出发/来源）"],["에게서","起点助词：从…（人）"],["한테서","起点助词：从…（人，口语）"],
+ ["에서는","处所+主题助词：在…（则）"],["에서도","处所+也：在…也"],["에서만","处所+只：只在…"],["에서부터","起点助词：从…开始"],
+ ["에게도","与格+也：给…也"],["에게만","与格+只：只给…"],["한테도","与格+也：给…也（口语）"],["한테만","与格+只：只给…（口语）"],
+ ["으로는","工具/方向+主题：用…/往…（则）"],["으로도","工具/方向+也"],["으로만","工具/方向+只"],
+ ["까지는","到…为止（主题）"],["까지도","连…都、到…也"],["부터는","从…开始（主题）"],["부터도","从…也"],
+ ["보다는","比起…（主题）"],["보다도","比…还"],["처럼은","像…一样（主题）"],["같이도","像…一样也"],
+ ["이랑은","和…（主题，口语）"],["랑은","和…（主题，口语）"],["하고는","和…（主题）"],
+ ["에서는","在…"],["에서","处所/起点助词：在…、从…（动作发生的场所或出发点）"],
+ ["에게","与格助词：给…、对…（对象是人）"],["한테","与格助词：给…、对…（口语）"],["께","与格助词：给…（敬语）"],
+ ["으로","工具/方向助词：用…、以…、往…方向"],["로","工具/方向助词：用…、往…（无收音后）"],
+ ["으로서","资格助词：作为…"],["으로써","工具助词：凭借…"],["로써","工具助词：凭借…"],
+ ["에다가","处所+添加：往…上（再加上）"],["에다","处所助词：往…（口语）"],["에게로","方向助词：朝…（人）去"],
+ ["까지","范围助词：到…为止、连…都"],["부터","起点助词：从…开始"],["보다","比较助词：比…"],
+ ["처럼","比况助词：像…一样"],["같이","比况助词：像…一样、一起"],["만큼","程度助词：像…一样多、到…程度"],
+ ["대로","方式助词：按照…、照着…"],["마다","每…、每个"],["밖에","只、只有（后面接否定）"],
+ ["조차","连…都（强调）"],["마저","连…都、甚至"],["라도","即使是…、哪怕…"],["이라도","即使是…、哪怕…"],
+ ["이나","或者、之类、竟然（强调数量）"],["나","或者、之类"],["이든지","无论…还是"],["든지","无论…还是"],
+ ["이든","无论…还是"],["든","无论…还是"],["이건","无论是…"],["건","无论是…"],
+ ["이랑","和…（口语并列）"],["랑","和…（口语并列）"],["하고","和…、与…一起"],
+ ["와","和…（书面并列）"],["과","和…（书面并列）"],["및","以及（书面）"],
+ ["의","属格助词：…的"],["에의","…的（处所修饰）"],
+ ["에는","处所+主题：在…（则）"],["에도","处所+也：在…也"],["에만","处所+只：只在…"],
+ ["에","处所/时间/对象助词：在…、到…、于…"],
+ ["이는","主题助词（强调/对比）"],["은","主题助词：…（话题，表对比或旧信息）"],["는","主题助词：…（话题）"],
+ ["이가","主格助词（口语强调）"],["이","主格助词：…（动作/状态的主体）"],["가","主格助词：…（主体）"],
+ ["을","宾格助词：…（动作的对象）"],["를","宾格助词：…（动作的对象）"],
+ ["도","添加助词：也、都"],["만","限定助词：只、仅"],["뿐","只、仅仅"],
+ ["아","呼格/感叹：…啊（称呼亲近的人）"],["야","呼格：…啊（称呼）"],
+ ["이여","呼格：…啊（书面）"],["여","呼格：…啊（书面）"],
+ ["들","复数后缀：们"],["님","敬称后缀：…大人/老师/님"],["씨","称谓后缀：…先生/女士"],["분","敬称：位"],
+ ["쯤","大约、左右"],["정도","程度、大概"],["이상","以上"],["이하","以下"],["이내","以内"],["이후","以后"],["이전","以前"],
+ ["동안","期间、在…期间"],["사이","之间"],["가운데","中间、之中"],["중","之中、正在…时"],
+ ["후","之后"],["전","之前"],["때","时候"],["곳","地方"],["데","地方、情况（依存名词）"],
+ ["것","东西、事（依存名词）"],["거","东西、事（것口语）"],["게","…的（것이的缩略，作主语）"],["걸","…的（것을的缩略，作宾语）"],["건","…的是（것은的缩略，作话题）"],["것들","东西们、那些事"],["수","可能、办法（依存名词）"],
+ ["줄","会、以为（依存名词：-ㄹ 줄 알다/모르다）"],["리","道理、可能（依存名词：-ㄹ 리가 없다）"],
+ ["터","打算、应该（依存名词：-ㄹ 터이다）"],["뻔","差点（依存名词：-ㄹ 뻔하다）"],
+ ["만으로","只用…、仅凭…"],["만은","只有…（强调）"],["만도","仅…也"],
+ ["조차도","连…都"],["마저도","连…都"],["라도요","哪怕…也好"],
+ ["께서는","主题敬语：…（敬称主语）"],["께서","主格敬语助词：…（敬称主体）"],
+ ["에게서는","从…（主题）"],["한테서는","从…（主题，口语）"],
+ ["으로부터의","来自…的"],["에서의","在…的"],["에게의","给…的"],["으로의","往…的"],
+ ["까지의","到…为止的"],["부터의","从…开始的"],["와의","和…的"],["과의","和…的"],["하고의","和…的"],
+ ["이와의","和…的"],["랑의","和…的"],["이랑의","和…的"]];
+/* predicate endings: [form, explanation] longest first; stem = word minus form */
+var ENDINGS=[
+ ["으셨습니다","敬语过去+正式陈述：…了（对长辈/正式场合）"],["셨습니다","敬语过去+正式：…了"],
+ ["으셨습니까","敬语过去+正式疑问：…了吗"],["셨습니까","敬语过去疑问：…了吗"],
+ ["으셨어요","敬语过去+礼貌：…了"],["셨어요","敬语过去+礼貌：…了"],["으셨어","敬语过去：…了"],["셨어","敬语过去：…了"],
+ ["으셨죠","敬语过去+确认：…了吧"],["셨죠","敬语过去+确认：…了吧"],
+ ["으셨네요","敬语过去+感叹：…了呢"],["셨네요","敬语过去+感叹：…了呢"],
+ ["으시겠어요","敬语+推测/意愿：会…吧"],["시겠어요","敬语+推测：会…吧"],
+ ["으세요","敬语请求/陈述：请…、…（敬语）"],["세요","敬语请求/陈述：请…"],
+ ["으십시오","正式敬语请求：请…"],["십시오","正式敬语请求：请…"],
+ ["으십니까","正式敬语疑问：…吗"],["십니까","正式敬语疑问：…吗"],
+ ["으십니다","正式敬语陈述：…"],["십니다","正式敬语陈述：…"],
+ ["으셔야","敬语+必须：必须…"],["셔야","敬语+必须：必须…"],
+ ["으시면","敬语+条件：如果…"],["시면","敬语+条件：如果…"],
+ ["으시고","敬语+连接：…而且/然后"],["시고","敬语+连接：…然后"],
+ ["으시니까","敬语+原因：因为…"],["시니까","敬语+原因：因为…"],
+ ["으시는데요","敬语+背景：…呢（引出下文）"],["시는데요","敬语+背景：…呢"],
+ ["으시네요","敬语+感叹：…呢"],["시네요","敬语+感叹：…呢"],
+ ["으시죠","敬语+确认：…吧"],["시죠","敬语+确认：…吧"],
+ ["으시나요","敬语疑问：…吗"],["시나요","敬语疑问：…吗"],
+ ["으실까요","敬语提议/疑问：…好吗"],["실까요","敬语提议：…好吗"],
+ ["으실게요","敬语承诺：会…的"],["실게요","敬语承诺：会…的"],
+ ["으실래요","敬语意愿疑问：要…吗"],["실래요","要…吗"],
+ ["으셨던","敬语回想冠形：曾经…的"],["셨던","曾经…的"],
+ ["으신","敬语冠形：…的（敬称）"],["으실","敬语冠形（将来）：将…的"],
+ ["습니다","正式陈述词尾：…（正式场合）"],["ㅂ니다","正式陈述词尾：…"],
+ ["습니까","正式疑问词尾：…吗"],["ㅂ니까","正式疑问词尾：…吗"],
+ ["입니다","系词正式形：是…"],["입니까","系词正式疑问：是…吗"],
+ ["이었어요","系词过去礼貌：曾经是…"],["였어요","系词过去礼貌：曾经是…"],
+ ["이었어","系词过去：曾经是…"],["였어","系词过去：曾经是…"],
+ ["이었죠","系词过去确认：曾经是…吧"],["였죠","曾经是…吧"],
+ ["이었네요","系词过去感叹：原来是…呢"],["였네요","原来是…呢"],
+ ["이었는데","系词过去背景：曾经是…，不过"],["였는데","曾经是…，不过"],
+ ["이었지만","系词过去转折：曾经是…，但是"],["였지만","曾经是…，但是"],
+ ["이었으니까","系词过去原因：因为曾经是…"],["였으니까","因为曾经是…"],
+ ["이었으니까요","因为曾经是…呢"],["였으니까요","因为曾经是…呢"],
+ ["이에요","系词礼貌形：是…"],["예요","系词礼貌形：是…"],
+ ["이에요?","是…吗"],["인가요","是…吗（疑问）"],["인가","是…吗/是不是"],
+ ["이네요","系词感叹：是…呢"],["네요","感叹/新发现：…呢"],
+ ["이군요","系词感叹：原来是…啊"],["군요","感叹：原来…啊"],
+ ["이구나","系词感叹：原来是…啊（随意）"],["구나","感叹：原来…啊"],
+ ["이죠","系词确认：是…吧"],["지요","确认：…吧"],["죠","确认：…吧"],
+ ["이야","系词随意形：是…"],["야","系词随意形/呼格：是…"],
+ ["이면","系词条件：如果…是"],["이면요","如果是…的话呢"],
+ ["이고","系词连接：是…而且"],["이라서","系词原因：因为是…"],["이라","因为是…/说是…"],
+ ["이니까","系词原因：因为是…"],["이니까요","因为是…呢"],
+ ["인데","系词背景：是…，不过/呢"],["인데요","是…呢（引出下文）"],
+ ["이지만","系词转折：是…，但是"],["이잖아요","系词提醒：不是…嘛"],["이잖아","不是…嘛"],
+ ["이거든요","系词解释：因为是…呢"],["이거든","因为是…"],
+ ["이라니","竟然是…（惊讶）"],["라니","竟然…（惊讶）"],
+ ["이라니까","都说了是…"],["라니까","都说了…"],
+ ["았었어요","回想过去礼貌：曾经…过"],["었었어요","曾经…过"],["였었어요","曾经…过"],
+ ["았었어","回想过去：曾经…过"],["었었어","曾经…过"],
+ ["았었는데","回想过去背景：曾经…过，不过"],["었었는데","曾经…过，不过"],
+ ["았었죠","回想过去确认：曾经…过吧"],["었었죠","曾经…过吧"],
+ ["았었네요","回想过去感叹：曾经…过呢"],["었었네요","曾经…过呢"],
+ ["았어요","过去+礼貌陈述：…了"],["었어요","过去+礼貌：…了"],["였어요","过去+礼貌：…了"],
+ ["았어","过去随意：…了"],["었어","过去随意：…了"],["였어","过去随意：…了"],
+ ["았죠","过去+确认：…了吧"],["었죠","过去+确认：…了吧"],["였죠","过去+确认：…了吧"],
+ ["았네요","过去+感叹：…了呢"],["었네요","过去+感叹：…了呢"],
+ ["았군요","过去+感叹：原来…了啊"],["었군요","原来…了啊"],
+ ["았구나","过去+感叹：原来…了啊"],["었구나","原来…了啊"],
+ ["았는데","过去+背景：…了，不过/呢"],["었는데","过去+背景：…了，不过"],
+ ["았는데요","过去+背景礼貌：…了呢"],["었는데요","过去+背景礼貌：…了呢"],
+ ["았지만","过去+转折：…了，但是"],["었지만","过去+转折：…了，但是"],
+ ["았으니까","过去+原因：因为…了"],["었으니까","因为…了"],
+ ["았으니까요","因为…了呢"],["었으니까요","因为…了呢"],
+ ["았으니까","因为…了"],["았거든요","过去+解释：因为…了呢"],["었거든요","因为…了呢"],
+ ["았거든","因为…了"],["었거든","因为…了"],
+ ["았잖아요","过去+提醒：不是…了嘛"],["었잖아요","不是…了嘛"],
+ ["았잖아","不是…了嘛"],["었잖아","不是…了嘛"],
+ ["았나요","过去疑问礼貌：…了吗"],["었나요","过去疑问：…了吗"],
+ ["았습니까","过去正式疑问：…了吗"],["었습니까","过去正式疑问：…了吗"],
+ ["았습니다","过去正式陈述：…了"],["었습니다","过去正式：…了"],
+ ["았답니다","过去转述：…了呢"],["었답니다","…了呢"],
+ ["았대요","听说…了"],["었대요","听说…了"],["았대","听说…了"],["었대","听说…了"],
+ ["았다고","引述过去：说…了"],["었다고","说…了"],
+ ["았냐고","引述疑问过去：问…了吗"],["었냐고","问…了吗"],
+ ["았으면","过去假设：如果…了的话/要是…就好了"],["었으면","如果…了的话"],
+ ["았으면요","要是…就好了呢"],["었으면요","要是…就好了呢"],
+ ["았을까요","过去推测疑问：…了吗/会…吗"],["었을까요","会…吗"],
+ ["았을걸요","过去后悔/推测：早知道…/大概…了"],["었을걸요","大概…了"],
+ ["았을텐데","过去假设：本会…的"],["었을텐데","本会…的"],
+ ["았더라면","过去假设：如果当时…的话"],["었더라면","如果当时…的话"],
+ ["았더니","回想：…了之后发现"],["었더니","…之后发现"],
+ ["았더라","回想转述：当时…来着"],["었더라","当时…来着"],
+ ["았더라고요","回想：当时…来着呢"],["었더라고요","当时…来着呢"],
+ ["았더라고","回想：当时…来着"],["었더라고","当时…来着"],
+ ["았답니다","转述：…了呢"],["었답니다","…了呢"],
+ ["겠어요","推测/意愿礼貌：会…/大概…"],["겠어","会…/大概…"],
+ ["겠습니다","正式意愿/推测：会…"],["겠습니까","正式疑问：会…吗"],
+ ["겠죠","推测确认：会…吧"],["겠네요","推测感叹：会…呢"],
+ ["겠군요","推测感叹：原来会…啊"],["겠구나","原来会…啊"],
+ ["겠는데","推测背景：大概…，不过"],["겠는데요","大概…呢"],
+ ["겠지만","推测转折：大概…，但是"],["겠으니까","因为大概…"],
+ ["겠거든요","推测解释：大概…呢"],["겠잖아요","不是会…嘛"],
+ ["겠나요","推测疑问：会…吗"],["겠답니다","转述推测：会…呢"],
+ ["겠대요","听说会…"],["겠다","推测/意愿：会…、大概…（随意）"],
+ ["을까요","提议/推测疑问：…好吗、会…吗"],["ㄹ까요","…好吗"],
+ ["을게요","承诺礼貌：我会…的"],["ㄹ게요","我会…的"],["을게","承诺：我会…"],["ㄹ게","我会…"],
+ ["을래요","意愿/提议：想…、要…吗"],["ㄹ래요","想…、要…吗"],["을래","想…"],["ㄹ래","想…"],
+ ["을걸요","后悔/推测：早知道…、大概…"],["ㄹ걸요","大概…"],["을걸","早知道…"],["ㄹ걸","大概…"],
+ ["을텐데","假设：应该…、本会…的"],["ㄹ텐데","应该…"],["을텐데요","应该…呢"],["ㄹ텐데요","应该…呢"],
+ ["을까요?","…好吗"],["을까","…好吗/会…吗（随意）"],["ㄹ까","…好吗"],
+ ["을지","是否…、…不…（疑问名词化）"],["ㄹ지","是否…"],
+ ["을지도","也许…（-ㄹ지도 모르다）"],["ㄹ지도","也许…"],
+ ["을수록","越…越…"],["ㄹ수록","越…越…"],
+ ["을때","…的时候"],["ㄹ때","…的时候"],
+ ["을수","能够…（-ㄹ 수 있다）"],["ㄹ수","能够…"],
+ ["을줄","会…/以为…（-ㄹ 줄 알다）"],["ㄹ줄","会…"],
+ ["을리","不可能…（-ㄹ 리가 없다）"],["ㄹ리","不可能…"],
+ ["을뻔","差点…（-ㄹ 뻔하다）"],["ㄹ뻔","差点…"],
+ ["을터","打算/应该…"],["ㄹ터","打算…"],
+ ["을만한","值得…的"],["ㄹ만한","值得…的"],
+ ["을만큼","到…程度"],["ㄹ만큼","到…程度"],
+ ["을대로","按照…"],["ㄹ대로","按照…"],
+ ["을뿐","只…而已"],["ㄹ뿐","只…而已"],
+ ["을게요","我会…"],["을거예요","将会…（推测礼貌）"],["ㄹ거예요","将会…"],
+ ["을거야","将会…（随意）"],["ㄹ거야","将会…"],["을것이다","将会…（书面）"],
+ ["을것같아요","好像会…"],["ㄹ것같아요","好像会…"],["을것같아","好像会…"],["ㄹ것같아","好像会…"],
+ ["는것같아요","好像正在…"],["는것같아","好像正在…"],
+ ["은것같아요","好像已经…"],["은것같아","好像已经…"],
+ ["ㄴ것같아요","好像已经…"],["ㄴ것같아","好像已经…"],
+ ["것같아요","好像…"],["것같아","好像…"],["것같다","好像…"],
+ ["는중이에요","正在…中"],["는중이다","正在…中"],["는중","正在…中"],
+ ["는길이에요","在…的路上"],["는길에","在…的路上/顺便"],
+ ["는김에","趁…的机会"],["은김에","趁…的机会"],["ㄴ김에","趁…的机会"],
+ ["는바람에","因为…（意外）"],["은바람에","因为…"],["ㄴ바람에","因为…"],
+ ["는탓에","因为…（归咎）"],["은탓에","因为…"],["ㄴ탓에","因为…"],
+ ["는덕분에","多亏…"],["은덕분에","多亏…"],["ㄴ덕분에","多亏…"],
+ ["기때문에","因为…"],["기때문이에요","是因为…"],["기때문이다","是因为…"],
+ ["기전에","…之前"],["기전","…之前"],["기후에","…之后（书面）"],
+ ["기위해서","为了…"],["기위해","为了…"],["기위하여","为了…"],
+ ["기시작하다","开始…"],["기시작했어요","开始…了"],["기시작했어","开始…了"],
+ ["기로하다","决定…"],["기로했어요","决定…了"],["기로했어","决定…了"],
+ ["기로했다","决定…了"],["기로","决定…（-기로 하다）"],
+ ["기만하다","只…、光…"],["기만해요","只…"],["기만해","只…"],
+ ["기만하면","只要…就"],["기만해도","只要…就"],
+ ["기쉽다","容易…"],["기어렵다","难以…"],["기힘들다","难以…"],
+ ["기좋다","适合…、…起来好"],["기나쁘다","不适合…"],
+ ["기싫다","讨厌…"],["기싫어요","讨厌…"],["기싫어","讨厌…"],
+ ["고싶어요","想…（愿望礼貌）"],["고싶어","想…"],["고싶다","想…"],["고싶네요","想…呢"],
+ ["고싶었어요","曾经想…"],["고싶었어","曾经想…"],["고싶었는데","曾经想…，不过"],
+ ["고있어요","正在…"],["고있어","正在…"],["고있다","正在…"],["고있네요","正在…呢"],
+ ["고있었어요","当时正在…"],["고있었어","当时正在…"],
+ ["고계세요","正在…（敬语）"],["고계시다","正在…（敬语）"],["고계십니다","正在…（正式敬语）"],
+ ["고나서","…之后"],["고나면","…之后"],["고나니까","…之后才"],
+ ["고나서야","…之后才"],["고나서도","…之后也"],
+ ["고말았어요","最终…了（遗憾）"],["고말았어","最终…了"],["고말았다","最终…了"],
+ ["고말겠어요","非…不可"],["고말겠다","非…不可"],
+ ["고보니까","…之后发现"],["고보니","…之后发现"],["고보면","…之后看"],
+ ["고싶은","想…的"],["고싶은데","想…，不过"],["고싶은데요","想…呢"],
+ ["고싶지만","想…，但是"],["고싶으니까","因为想…"],["고싶어서","因为想…"],
+ ["고싶어하다","想要…（第三人称）"],["고싶어해요","想要…"],["고싶어해","想要…"],
+ ["아보고싶어요","想试着…"],["어보고싶어요","想试着…"],["해보고싶어요","想试着做…"],
+ ["아보고싶어","想试着…"],["어보고싶어","想试着…"],["해보고싶어","想试着做…"],
+ ["아볼까요","试着…好吗"],["어볼까요","试着…好吗"],["해볼까요","试着做…好吗"],
+ ["아볼게요","我试着…"],["어볼게요","我试着…"],["해볼게요","我试着做…"],
+ ["아보세요","请试着…"],["어보세요","请试着…"],["해보세요","请试着做…"],
+ ["아봐요","试着…吧"],["어봐요","试着…吧"],["해봐요","试着做…吧"],
+ ["아봐","试着…吧"],["어봐","试着…吧"],["해봐","试着做…吧"],
+ ["아봤어요","试过…了"],["어봤어요","试过…了"],["해봤어요","试着做过了"],
+ ["아봤어","试过…了"],["어봤어","试过…了"],["해봤어","试着做过了"],
+ ["아본","试过的"],["어본","试过的"],["해본","试着做过的"],
+ ["아보는","试着…的"],["어보는","试着…的"],["해보는","试着做的"],
+ ["아보니까","试了之后发现"],["어보니까","试了之后发现"],["해보니까","试着做之后发现"],
+ ["아주면","如果…给"],["어주면","如果…给"],["해주면","如果做给…"],
+ ["아주세요","请…给我"],["어주세요","请…给我"],["해주세요","请做…"],
+ ["아줘요","…给我吧"],["어줘요","…给我吧"],["해줘요","做…吧"],
+ ["아줘","…给我吧"],["어줘","…给我吧"],["해줘","做…吧"],
+ ["아주다","…给（做给别人）"],["어주다","…给"],["해주다","做给…"],
+ ["아주셨어요","…给了（敬语）"],["어주셨어요","…给了"],["해주셨어요","做给了（敬语）"],
+ ["아주시면","如果…给的话（敬语）"],["어주시면","如果…给的话"],["해주시면","如果做给的话"],
+ ["아주셔서","因为…给（敬语）"],["어주셔서","因为…给"],["해주셔서","因为做给"],
+ ["아버렸어요","…完了（遗憾/彻底）"],["어버렸어요","…完了"],["해버렸어요","做完了（彻底）"],
+ ["아버렸어","…完了"],["어버렸어","…完了"],["해버렸어","做完了"],
+ ["아버리다","…掉（彻底）"],["어버리다","…掉"],["해버리다","做掉"],
+ ["아버리고","…掉之后"],["어버리고","…掉之后"],["해버리고","做掉之后"],
+ ["아버리면","如果…掉"],["어버리면","如果…掉"],["해버리면","如果做掉"],
+ ["아놓고","…好之后"],["어놓고","…好之后"],["해놓고","做好之后"],
+ ["아놓다","…好、预先…"],["어놓다","…好"],["해놓다","做好"],
+ ["아두다","…好、留着"],["어두다","…好"],["해두다","做好留着"],
+ ["아두고","…好之后"],["어두고","…好之后"],["해두고","做好之后"],
+ ["아가다","渐渐…下去"],["어오다","渐渐…过来"],["해오다","一直做过来"],
+ ["아지다","变得…"],["어지다","变得…"],["해지다","变得…"],
+ ["아졌어요","变得…了"],["어졌어요","变得…了"],["해졌어요","变得…了"],
+ ["아졌어","变得…了"],["어졌어","变得…了"],["해졌어","变得…了"],
+ ["아지고","变得…而且"],["어지고","变得…而且"],["해지고","变得…而且"],
+ ["아지면","如果变得…"],["어지면","如果变得…"],["해지면","如果变得…"],
+ ["아져서","因为变得…"],["어져서","因为变得…"],["해져서","因为变得…"],
+ ["게되다","变得…、落得…"],["게됐어요","变得…了"],["게됐어","变得…了"],["게됐다","变得…了"],
+ ["게돼요","变得…"],["게돼","变得…"],["게되면","如果变得…"],["게되고","变得…而且"],
+ ["게하다","使…、让…"],["게해요","让…"],["게해","让…"],["게해주세요","请让…"],
+ ["게해주다","让…（做给）"],["게해줬어요","让…了"],["게해줬어","让…了"],
+ ["지않아요","不…（否定礼貌）"],["지않아","不…"],["지않다","不…"],["지않네요","不…呢"],
+ ["지않았어요","没有…"],["지않았어","没有…"],["지않았다","没有…"],
+ ["지않고","不…而"],["지않으면","如果不…"],["지않아서","因为不…"],
+ ["지마세요","不要…（敬语）"],["지마","不要…"],["지말아요","不要…吧"],["지말자","不要…吧"],
+ ["지못해요","不能…"],["지못해","不能…"],["지못하다","不能…"],["지못했어요","没能…"],
+ ["지못했어","没能…"],["지못했다","没能…"],["지못하고","不能…而"],
+ ["어야해요","必须…"],["아야해요","必须…"],["해야해요","必须做…"],
+ ["어야해","必须…"],["아야해","必须…"],["해야해","必须做…"],
+ ["어야하다","必须…"],["아야하다","必须…"],["해야하다","必须做…"],
+ ["어야돼요","必须…（口语）"],["아야돼요","必须…"],["해야돼요","必须做…"],
+ ["어야돼","必须…"],["아야돼","必须…"],["해야돼","必须做…"],
+ ["어야죠","必须…吧"],["아야죠","必须…吧"],["해야죠","必须做…吧"],
+ ["어야겠어요","得…了"],["아야겠어요","得…了"],["해야겠어요","得做了"],
+ ["어야겠다","得…了"],["아야겠다","得…了"],["해야겠다","得做了"],
+ ["어도돼요","可以…吗/…也可以"],["아도돼요","可以…"],["해도돼요","可以做…"],
+ ["어도돼","可以…"],["아도돼","可以…"],["해도돼","可以做…"],
+ ["어도되나요","可以…吗"],["아도되나요","可以…吗"],["해도되나요","可以做…吗"],
+ ["어도좋아요","…也好"],["아도좋아요","…也好"],["해도좋아요","做…也好"],
+ ["어도좋아","…也好"],["아도좋아","…也好"],["해도좋아","做…也好"],
+ ["어서는안돼요","不可以…"],["아서는안돼요","不可以…"],["해서는안돼요","不可以做…"],
+ ["어서는안돼","不可以…"],["아서는안돼","不可以…"],["해서는안돼","不可以做…"],
+ ["으면안돼요","如果…就不行"],["면안돼요","如果…就不行"],["으면안돼","如果…就不行"],["면안돼","如果…就不行"],
+ ["으면좋겠어요","如果…就好了"],["면좋겠어요","如果…就好了"],["으면좋겠다","如果…就好了"],["면좋겠다","如果…就好了"],
+ ["으면좋아요","如果…就好"],["면좋아요","如果…就好"],["으면좋아","如果…就好"],["면좋아","如果…就好"],
+ ["으려고해요","打算…"],["려고해요","打算…"],["으려고해","打算…"],["려고해","打算…"],
+ ["으려고하다","打算…"],["려고하다","打算…"],["으려고했어요","本来打算…"],["려고했어요","本来打算…"],
+ ["으려고","为了…、打算…"],["려고","为了…"],["으러","去…（目的）"],["러","去…"],
+ ["으러가요","去…"],["러가요","去…"],["으러가다","去…"],["러가다","去…"],
+ ["으러와요","来…"],["러와요","来…"],["으러오다","来…"],["러오다","来…"],
+ ["도록해요","请做到…"],["도록해","做到…"],["도록하다","做到…"],["도록","为了…、到…程度"],
+ ["도록해주세요","请做到…"],["도록해줘","做到…吧"],
+ ["으면서","一边…一边"],["면서","一边…一边"],["으면서도","一边…一边还"],["면서도","一边…一边还"],
+ ["으니까","因为…（原因/发现）"],["니까","因为…"],["으니까요","因为…呢"],["니까요","因为…呢"],
+ ["으니까는","因为…（强调）"],["니까는","因为…"],
+ ["지만요","…但是呢"],["지만","…但是"],["지만은","…但是（强调）"],
+ ["는데요","…呢（背景/引出下文）"],["은데요","…呢"],["ㄴ데요","…呢"],
+ ["는데","…，不过/呢（背景）"],["은데","…，不过"],["ㄴ데","…，不过"],
+ ["는걸요","…的说（感叹）"],["은걸요","…的说"],["ㄴ걸요","…的说"],
+ ["는걸","…的说"],["은걸","…的说"],["ㄴ걸","…的说"],
+ ["거든요","因为…呢（解释）"],["거든","因为…、如果…的话"],
+ ["잖아요","不是…嘛（提醒）"],["잖아","不是…嘛"],
+ ["는거예요","是…的（说明）"],["은거예요","是…的"],["ㄴ거예요","是…的"],["거예요","是…的"],
+ ["는거야","是…的"],["은거야","是…的"],["ㄴ거야","是…的"],["거야","是…的"],
+ ["는거죠","是…的吧"],["은거죠","是…的吧"],["ㄴ거죠","是…的吧"],["거죠","是…的吧"],
+ ["는거네요","是…的呢"],["은거네요","是…的呢"],["ㄴ거네요","是…的呢"],["거네요","是…的呢"],
+ ["는건가요","是…的吗"],["은건가요","是…的吗"],["ㄴ건가요","是…的吗"],["건가요","是…的吗"],
+ ["는건","…的是"],["은건","…的是"],["ㄴ건","…的是"],["건","…的是"],
+ ["는게","…的（主语）"],["은게","…的"],["ㄴ게","…的"],["게","…的（것이缩略）"],
+ ["는걸","…的（宾语）"],["은걸","…的"],["ㄴ걸","…的"],["걸","…的（것을缩略）"],
+ ["는것","…的（东西/事）"],["은것","…的"],["ㄴ것","…的"],["것","东西、事"],
+ ["는것이","…的是"],["은것이","…的是"],["ㄴ것이","…的是"],["것이","…的是"],
+ ["는것을","…的（宾语）"],["은것을","…的"],["ㄴ것을","…的"],["것을","…的（宾语）"],
+ ["는것은","…的是（主题）"],["은것은","…的是"],["ㄴ것은","…的是"],["것은","…的是"],
+ ["는것도","…的也"],["은것도","…的也"],["ㄴ것도","…的也"],["것도","…的也"],
+ ["는것만","只有…的"],["은것만","只有…的"],["ㄴ것만","只有…的"],["것만","只有…的"],
+ ["다고해요","听说…、说…"],["다고해","听说…"],["다고하다","说…"],
+ ["다고했어요","说过…"],["다고했어","说过…"],["다고했다","说过…"],
+ ["다고하네요","听说…呢"],["다고하네","听说…呢"],
+ ["다고하죠","听说…吧"],["다고하지요","听说…吧"],
+ ["다고하니까","因为说…"],["다고하니까요","因为说…呢"],
+ ["다고하면","如果说…"],["다고하면요","如果说…呢"],
+ ["다고해도","即使说…"],["다고해도요","即使说…呢"],
+ ["다고하면서","一边说…一边"],["다고하면서요","一边说…呢"],
+ ["다고하는","说…的"],["다고하는거예요","是说…的"],
+ ["다고하는게","说…的是"],["다고하는걸","说…的（宾语）"],
+ ["다고하는건","说…的是"],["다고하는것","说…的"],
+ ["라고해요","叫…、说是…"],["라고해","叫…"],["라고하다","叫…"],
+ ["라고했어요","说过叫…"],["라고했어","说过叫…"],
+ ["라고하네요","听说叫…呢"],["라고하네","听说叫…呢"],
+ ["라고하죠","听说叫…吧"],["라고하지요","听说叫…吧"],
+ ["냐고해요","问…吗"],["냐고해","问…吗"],["냐고하다","问…吗"],
+ ["냐고했어요","问过…吗"],["냐고했어","问过…吗"],
+ ["자고해요","提议一起…"],["자고해","提议一起…"],["자고하다","提议一起…"],
+ ["자고했어요","提议过一起…"],["자고했어","提议过一起…"],
+ ["으라고해요","让…做"],["라고해요","让…做"],["으라고해","让…做"],["라고해","让…做"],
+ ["으라고했어요","让…做过"],["라고했어요","让…做过"],
+ ["답니다","转述：…呢"],["대요","听说…"],["대","听说…"],
+ ["래요","听说…、说是…"],["래","听说…"],
+ ["냐","…吗（随意疑问）"],["니","…吗（随意疑问）"],["나","…吗/…呢"],
+ ["지","…吧/…的（确认/名词化）"],["네","…呢（感叹）"],["군","…啊（感叹）"],
+ ["걸","…的说/大概"],["게","…的/让…"],["래","想…/听说…"],
+ ["자","让我们…吧"],["라","…吧（命令/引述）"],["어라","…吧（命令）"],["아라","…吧（命令）"],["해라","做…吧"],
+ ["세요","请…"],["십시오","请…（正式）"],["합시다","让我们…吧（正式）"],["ㅂ시다","让我们…吧"],
+ ["읍시다","让我们…吧"],["ㅂ시다","让我们…吧"],
+ ["으세요","请…"],["으십시오","请…"],["으십니까","…吗"],["으십니다","…（正式敬语）"],
+ ["으시겠어요","会…吧（敬语）"],["으시겠습니까","会…吗（敬语）"],
+ ["으실까요","…好吗（敬语）"],["으실게요","会…的（敬语）"],["으실래요","要…吗（敬语）"],
+ ["으실걸요","大概…（敬语）"],["으실텐데","应该…（敬语）"],["으실텐데요","应该…呢"],
+ ["으신가요","是…吗（敬语）"],["으신지","是否…（敬语）"],["으실지","是否会…（敬语）"],
+ ["으시면요","如果…的话呢（敬语）"],["으시면서","一边…一边（敬语）"],
+ ["으시면서도","一边…一边还（敬语）"],["으시다가","…着…着（敬语）"],
+ ["으시더니","…之后发现（敬语）"],["으시더라","当时…来着（敬语）"],
+ ["으시더라고요","当时…来着呢（敬语）"],["으시더라고","当时…来着（敬语）"],
+ ["으시답니다","转述敬语：…呢"],["으시대요","听说…（敬语）"],["으시대","听说…（敬语）"],
+ ["으시래요","听说…（敬语）"],["으시래","听说…（敬语）"],
+ ["으시냐고","问…吗（敬语）"],["으시자고","提议一起…（敬语）"],
+ ["으시라고","让…做（敬语）"],["으시다고","说…（敬语）"],
+ ["으시다는","说…的（敬语）"],["으시다는게","说…的是（敬语）"],
+ ["으시다는걸","说…的（敬语宾语）"],["으시다는건","说…的是（敬语）"],
+ ["으시다는것","说…的（敬语）"],["으시다는것이","说…的是（敬语）"],
+ ["으시다는것을","说…的（敬语宾语）"],["으시다는것은","说…的是（敬语主题）"],
+ ["으시다는것도","说…的也（敬语）"],["으시다는것만","只有说…的（敬语）"]];
+
+/* generic endings (scored by length, so order here does not matter) */
+[["어요","礼貌陈述/疑问词尾：…（礼貌体）"],["아요","礼貌陈述/疑问词尾：…（礼貌体）"],
+["여요","礼貌词尾：…"],["해요","礼貌词尾：做…"],["돼요","礼貌词尾：可以/成为…"],
+["요","礼貌词尾：…（礼貌体）"],["어","随意词尾：…（半语）"],["아","随意词尾：…（半语）"],
+["여","随意词尾：…"],["해","随意词尾：做…"],["돼","随意词尾：可以/成为…"],
+["고","连接词尾：…而且/然后"],["면","条件词尾：如果…/当…时"],["으면","条件词尾：如果…"],
+["어서","原因/顺序词尾：因为…/…之后"],["아서","原因/顺序：因为…/…之后"],
+["해서","原因/顺序：因为做…/做完之后"],["여서","原因/顺序：因为…"],
+["서","-아/어+서：因为…/…之后"],["어도","让步词尾：即使…也"],["아도","即使…也"],
+["해도","即使做…也"],["도","添加：也（谓词后表让步）"],["어야","必须…（-어야 하다）"],
+["아야","必须…"],["해야","必须做…"],["지만","转折词尾：…但是"],["니까","原因词尾：因为…"],
+["으니까","原因词尾：因为…"],["는데","背景词尾：…，不过/呢"],["은데","背景：…，不过"],
+["데","背景词尾：…，不过/呢"],["거든","解释词尾：因为…/如果…"],["잖아","提醒词尾：不是…嘛"],
+["네요","感叹词尾：…呢（新发现）"],["군요","感叹词尾：原来…啊"],["구나","感叹：原来…啊"],
+["죠","确认词尾：…吧"],["지요","确认：…吧"],["나요","礼貌疑问：…吗"],
+["까요","提议/疑问：…好吗"],["을까요","提议/推测：…好吗"],["자","提议词尾：让我们…吧"],
+["라","命令/引述词尾：…吧"],["어라","命令词尾：…吧"],["아라","命令：…吧"],["해라","命令：做…吧"],
+["세요","敬语请求：请…"],["십시오","正式敬语请求：请…"],["습니다","正式陈述：…"],
+["ㅂ니다","正式陈述：…"],["습니까","正式疑问：…吗"],["ㅂ니까","正式疑问：…吗"],
+["다","基本陈述词尾：…（词典形/书面）"],["는다","现在陈述：…（书面）"],["ㄴ다","现在陈述：…"],
+["던","回想冠形词尾：曾经…的"],["는","现在冠形词尾：…的（正在/习惯）"],
+["은","过去/状态冠形词尾：…的"],["을","将来冠形词尾：将…的/能…的"],
+["게","副词形词尾：…地/得…"],["히","副词形词尾：…地"],["기","名词形词尾：…（这件事）"],
+["다가","转换词尾：…着…着（中途转折）"],["더니","回想词尾：…之后发现"],
+["더라","回想词尾：当时…来着"],["더라고요","回想：当时…来着呢"],["더라고","回想：当时…来着"],
+["으면서","同时词尾：一边…一边"],["면서","同时：一边…一边"],
+["으려고","意图词尾：为了…/打算…"],["려고","意图：为了…"],["으러","目的词尾：去…"],
+["러","目的：去…"],["도록","目的/程度词尾：为了…/到…程度"],
+["으수록","程度词尾：越…越…"],["수록","越…越…"],
+["으나","转折词尾：…但是（书面）"],["나","转折/疑问：…但是/…吗"],
+["으며","连接词尾：…而且（书面）"],["며","连接：…而且"],
+["으매","原因词尾：因为…（书面）"],["매","因为…（书面）"],
+["거늘","转折词尾：…却（书面）"],["건만","转折：…却"],
+["ㄴ들","让步词尾：即使…"],["은들","即使…"],["는들","即使…"],
+["ㄹ지라도","让步词尾：即使…"],["을지라도","即使…"],["지라도","即使…"],
+["ㄹ망정","让步词尾：宁可…"],["을망정","宁可…"],
+["ㄹ바에야","选择词尾：与其…不如"],["을바에야","与其…不如"],
+["느니","选择词尾：与其…不如"],["느니차라리","与其…还不如"],
+["ㄹ뿐더러","添加词尾：不仅…而且"],["을뿐더러","不仅…而且"],["뿐더러","不仅…而且"],
+["ㄹ뿐만아니라","添加词尾：不仅…而且"],["을뿐만아니라","不仅…而且"],["뿐만아니라","不仅…而且"],
+["ㄹ뿐만","添加词尾：不仅…"],["을뿐만","不仅…"],["뿐만","不仅…"],
+["는바람에","原因词尾：因为…（意外）"],["은바람에","因为…"],["ㄴ바람에","因为…"],
+["는탓에","原因词尾：因为…（归咎）"],["은탓에","因为…"],["ㄴ탓에","因为…"],
+["는덕분에","原因词尾：多亏…"],["은덕분에","多亏…"],["ㄴ덕분에","多亏…"],
+["기때문에","原因词尾：因为…"],["기전에","时间词尾：…之前"],["기위해서","目的词尾：为了…"],
+["기위해","为了…"],["기로","决定词尾：决定…（-기로 하다）"],
+["기만","限定词尾：只…（-기만 하다）"],["기쉽다","容易…"],["기어렵다","难以…"],
+["고싶다","愿望词尾：想…"],["고싶어요","想…"],["고싶어","想…"],
+["고있다","进行词尾：正在…"],["고있어요","正在…"],["고있어","正在…"],
+["고계시다","进行敬语：正在…"],["고계세요","正在…（敬语）"],
+["고나서","顺序词尾：…之后"],["고나면","…之后"],["고나니까","…之后才"],
+["고말았다","完成词尾：最终…了"],["고말았어요","最终…了"],["고말았어","最终…了"],
+["고보니까","发现词尾：…之后发现"],["고보니","…之后发现"],
+["아보다","尝试词尾：试着…"],["어보다","试着…"],["해보다","试着做…"],
+["아주다","给予词尾：…给"],["어주다","…给"],["해주다","做给…"],
+["아버리다","完成词尾：…掉（彻底）"],["어버리다","…掉"],["해버리다","做掉"],
+["아놓다","预备词尾：…好"],["어놓다","…好"],["해놓다","做好"],
+["아두다","预备词尾：…好留着"],["어두다","…好"],["해두다","做好留着"],
+["아가다","持续词尾：渐渐…下去"],["어오다","渐渐…过来"],["해오다","一直做过来"],
+["아지다","变化词尾：变得…"],["어지다","变得…"],["해지다","变得…"],
+["게되다","变化词尾：变得…"],["게하다","使役词尾：使…/让…"],
+["지않다","否定词尾：不…"],["지않아요","不…"],["지않아","不…"],
+["지마세요","禁止词尾：不要…"],["지마","不要…"],["지말아요","不要…吧"],["지말자","不要…吧"],
+["지못하다","不能词尾：不能…"],["지못해요","不能…"],["지못해","不能…"],
+["어야하다","必须词尾：必须…"],["아야하다","必须…"],["해야하다","必须做…"],
+["어야해요","必须…"],["아야해요","必须…"],["해야해요","必须做…"],
+["어야해","必须…"],["아야해","必须…"],["해야해","必须做…"],
+["어도돼요","许可词尾：可以…"],["아도돼요","可以…"],["해도돼요","可以做…"],
+["어도돼","可以…"],["아도돼","可以…"],["해도돼","可以做…"],
+["으면좋겠어요","愿望词尾：如果…就好了"],["면좋겠어요","如果…就好了"],
+["으면좋겠다","如果…就好了"],["면좋겠다","如果…就好了"],
+["으려고하다","意图词尾：打算…"],["려고하다","打算…"],
+["으려고해요","打算…"],["려고해요","打算…"],["으려고해","打算…"],["려고해","打算…"],
+["도록하다","目的词尾：做到…"],["도록해요","请做到…"],["도록해","做到…"],
+["다고하다","引述词尾：说…"],["다고해요","听说…"],["다고해","听说…"],
+["라고하다","引述词尾：叫…/说是…"],["라고해요","叫…"],["라고해","叫…"],
+["냐고하다","引述疑问：问…吗"],["냐고해요","问…吗"],["냐고해","问…吗"],
+["자고하다","引述提议：提议一起…"],["자고해요","提议一起…"],["자고해","提议一起…"],
+["으라고하다","引述命令：让…做"],["라고하다","让…做"],["으라고해요","让…做"],["라고해요","让…做"],
+["답니다","转述词尾：…呢"],["대요","听说…"],["대","听说…"],["래요","听说…"],["래","听说…"],
+["냐","疑问词尾：…吗（随意）"],["니","疑问：…吗"],["지","确认/名词化：…吧/…的"],
+["네","感叹词尾：…呢"],["군","感叹：…啊"],["걸","感叹/推测：…的说/大概"],
+["게","名词化/使役：…的/让…"],["자","提议：让我们…吧"]].forEach(function(e){ENDINGS.push(e)});
+[["기는","强调/让步词尾：…是…（-기는 하다）"],["긴","强调/让步：…是…"],
+["였구나","系词过去感叹：原来是…啊"],["이었구나","原来是…啊"],
+["였군요","系词过去感叹：原来是…啊"],["이었군요","原来是…啊"],
+["였답니다","系词过去转述：曾经是…呢"],["이었답니다","曾经是…呢"],
+["였대요","听说曾经是…"],["이었대요","听说曾经是…"],["였대","听说曾经是…"],["이었대","听说曾经是…"],
+["였다고","引述系词过去：说曾经是…"],["이었다고","说曾经是…"],
+["였냐고","引述疑问：问曾经是…吗"],["이었냐고","问曾经是…吗"],
+["였으면","系词过去假设：如果曾经是…"],["이었으면","如果曾经是…"],
+["였을까요","系词过去推测：曾经是…吗"],["이었을까요","曾经是…吗"],
+["였을걸요","系词过去推测：大概曾经是…"],["이었을걸요","大概曾经是…"],
+["였을텐데","系词过去假设：本会是…的"],["이었을텐데","本会是…的"],
+["였더라면","系词过去假设：如果当时是…"],["이었더라면","如果当时是…"],
+["였더니","系词过去回想：曾经是…之后发现"],["이었더니","曾经是…之后发现"],
+["였더라","系词过去回想：当时是…来着"],["이었더라","当时是…来着"],
+["였더라고요","当时是…来着呢"],["이었더라고요","当时是…来着呢"],
+["였더라고","当时是…来着"],["이었더라고","当时是…来着"],
+["주세요","请求词尾：请…给我"],["줘요","…给我吧"],["줘","…给我吧"],
+["주면","如果…给"],["주니까","因为…给"],["주셔서","因为…给（敬语）"],
+["주셨어요","…给了（敬语）"],["주셨네요","…给了呢（敬语）"],["주셨죠","…给了吧（敬语）"],
+["주셨습니다","…给了（正式敬语）"],["주셨습니까","…给了吗（敬语）"],
+["주실까요","…给好吗（敬语）"],["주실게요","会…给的（敬语）"],["주실래요","要…给吗（敬语）"],
+["주실걸요","大概…给（敬语）"],["주실텐데","应该…给（敬语）"],["주실텐데요","应该…给呢"],
+["주신","…给的（敬语冠形）"],["주실","将…给的（敬语冠形）"],["주신가요","是…给的吗（敬语）"],
+["주신지","是否…给（敬语）"],["주실지","是否会…给（敬语）"],
+["주신다면","如果…给的话（敬语）"],["주신다면요","如果…给的话呢"],
+["주신다면서","一边说…给一边"],["주신다면서요","一边说…给呢"],
+["주신다고","说…给（敬语引述）"],["주신다고요","说…给呢"],["주신다고하네요","听说…给呢"],
+["주신다고하죠","听说…给吧"],["주신다고하지요","听说…给吧"],
+["주신다고하니까","因为说…给"],["주신다고하니까요","因为说…给呢"],
+["주신다고하면","如果说…给"],["주신다고하면요","如果说…给呢"],
+["주신다고해도","即使说…给"],["주신다고해도요","即使说…给呢"],
+["주신다고하면서","一边说…给一边"],["주신다고하면서요","一边说…给呢"],
+["주신다고하는","说…给的"],["주신다고하는거예요","是说…给的"],
+["주신다고하는게","说…给的是"],["주신다고하는걸","说…给的（宾语）"],
+["주신다고하는건","说…给的是"],["주신다고하는것","说…给的"],
+["주신다고하는것이","说…给的是"],["주신다고하는것을","说…给的（宾语）"],
+["주신다고하는것은","说…给的是（主题）"],["주신다고하는것도","说…给的也"],
+["주신다고하는것만","只有说…给的"]].forEach(function(x){ENDINGS.push(x)});
+[["어봤고","试过…而且"],["아봤고","试过…而且"],["해봤고","试着做过而且"],
+["봤고","试过…而且"],["봤는데","试过…，不过"],["봤지만","试过…，但是"],
+["봤으니까","因为试过…"],["봤거든요","因为试过…呢"],["봤잖아요","不是试过…嘛"],["봤잖아","不是试过…嘛"],
+["인","系词冠形词尾：是…的"],["이긴","强调：是…（-이기는）"],["긴","强调：…是…"],
+["셔","敬语词尾：请…/…（敬语）"],["으셔","敬语：请…"],
+["셔서","敬语原因：因为…（敬语）"],["으셔서","因为…（敬语）"],
+["셨다고","敬语过去引述：说…了"],["으셨다고","说…了（敬语）"],
+["셨다고요","说…了呢（敬语）"],["으셨다고요","说…了呢"],
+["셨다면서","一边说…了（敬语）"],["으셨다면서","一边说…了"],
+["셨다면서요","一边说…了呢（敬语）"],["으셨다면서요","一边说…了呢"],
+["셨다면서도","一边说…了还（敬语）"],["으셨다면서도","一边说…了还"],
+["셨다면서는","一边说…了（敬语主题）"],["으셨다면서는","一边说…了"],
+["셨다면서도요","一边说…了还呢（敬语）"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서는요","一边说…了呢（敬语主题）"],["으셨다면서는요","一边说…了呢"],
+["셨다면서도요","一边说…了还呢"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서는요","一边说…了呢"],["으셨다면서는요","一边说…了呢"],
+["셨다면서도","一边说…了还"],["으셨다면서도","一边说…了还"],
+["셨다면서는","一边说…了"],["으셨다면서는","一边说…了"],
+["셨다면서","一边说…了"],["으셨다면서","一边说…了"],
+["셨다면서요","一边说…了呢"],["으셨다면서요","一边说…了呢"],
+["셨다고하네요","听说…了呢（敬语）"],["으셨다고하네요","听说…了呢"],
+["셨다고하죠","听说…了呢吧（敬语）"],["으셨다고하죠","听说…了呢吧"],
+["셨다고하지요","听说…了呢吧（敬语）"],["으셨다고하지요","听说…了呢吧"],
+["셨다고하니까","因为说…了（敬语）"],["으셨다고하니까","因为说…了"],
+["셨다고하니까요","因为说…了呢（敬语）"],["으셨다고하니까요","因为说…了呢"],
+["셨다고하면","如果说…了（敬语）"],["으셨다고하면","如果说…了"],
+["셨다고하면요","如果说…了呢（敬语）"],["으셨다고하면요","如果说…了呢"],
+["셨다고해도","即使说…了（敬语）"],["으셨다고해도","即使说…了"],
+["셨다고해도요","即使说…了呢（敬语）"],["으셨다고해도요","即使说…了呢"],
+["셨다고하면서","一边说…了（敬语）"],["으셨다고하면서","一边说…了"],
+["셨다고하면서요","一边说…了呢（敬语）"],["으셨다고하면서요","一边说…了呢"],
+["셨다고하는","说…了的（敬语）"],["으셨다고하는","说…了的"],
+["셨다고하는거예요","是说…了的（敬语）"],["으셨다고하는거예요","是说…了的"],
+["셨다고하는게","说…了的是（敬语）"],["으셨다고하는게","说…了的是"],
+["셨다고하는걸","说…了的（敬语宾语）"],["으셨다고하는걸","说…了的（宾语）"],
+["셨다고하는건","说…了的是（敬语）"],["으셨다고하는건","说…了的是"],
+["셨다고하는것","说…了的（敬语）"],["으셨다고하는것","说…了的"],
+["셨다고하는것이","说…了的是（敬语）"],["으셨다고하는것이","说…了的是"],
+["셨다고하는것을","说…了的（敬语宾语）"],["으셨다고하는것을","说…了的（宾语）"],
+["셨다고하는것은","说…了的是（敬语主题）"],["으셨다고하는것은","说…了的是（主题）"],
+["셨다고하는것도","说…了的也（敬语）"],["으셨다고하는것도","说…了的也"],
+["셨다고하는것만","只有说…了的（敬语）"],["으셨다고하는것만","只有说…了的"],
+["셨다고하는것들","说…了的那些（敬语）"],["으셨다고하는것들","说…了的那些"],
+["셨다고하는것들이","说…了的那些（敬语主语）"],["으셨다고하는것들이","说…了的那些（主语）"],
+["셨다고하는것들을","说…了的那些（敬语宾语）"],["으셨다고하는것들을","说…了的那些（宾语）"],
+["셨다고하는것들은","说…了的那些（敬语主题）"],["으셨다고하는것들은","说…了的那些（主题）"],
+["셨다고하는것들도","说…了的那些也（敬语）"],["으셨다고하는것들도","说…了的那些也"],
+["셨다고하는것들만","只有说…了的那些（敬语）"],["으셨다고하는것들만","只有说…了的那些"],
+["셨다고하는것들만요","只有说…了的那些呢（敬语）"],["으셨다고하는것들만요","只有说…了的那些呢"],
+["셨다고하는것들만요","只有说…了的那些呢"],["으셨다고하는것들만요","只有说…了的那些呢"],
+["셨다고하는것들만","只有说…了的那些"],["으셨다고하는것들만","只有说…了的那些"],
+["셨다고하는것들도","说…了的那些也"],["으셨다고하는것들도","说…了的那些也"],
+["셨다고하는것들은","说…了的那些（主题）"],["으셨다고하는것들은","说…了的那些（主题）"],
+["셨다고하는것들을","说…了的那些（宾语）"],["으셨다고하는것들을","说…了的那些（宾语）"],
+["셨다고하는것들이","说…了的那些（主语）"],["으셨다고하는것들이","说…了的那些（主语）"],
+["셨다고하는것들","说…了的那些"],["으셨다고하는것들","说…了的那些"],
+["셨다고하는것만","只有说…了的"],["으셨다고하는것만","只有说…了的"],
+["셨다고하는것도","说…了的也"],["으셨다고하는것도","说…了的也"],
+["셨다고하는것은","说…了的是（主题）"],["으셨다고하는것은","说…了的是（主题）"],
+["셨다고하는것을","说…了的（宾语）"],["으셨다고하는것을","说…了的（宾语）"],
+["셨다고하는것이","说…了的是"],["으셨다고하는것이","说…了的是"],
+["셨다고하는것","说…了的"],["으셨다고하는것","说…了的"],
+["셨다고하는건","说…了的是"],["으셨다고하는건","说…了的是"],
+["셨다고하는걸","说…了的（宾语）"],["으셨다고하는걸","说…了的（宾语）"],
+["셨다고하는게","说…了的是"],["으셨다고하는게","说…了的是"],
+["셨다고하는거예요","是说…了的"],["으셨다고하는거예요","是说…了的"],
+["셨다고하는","说…了的"],["으셨다고하는","说…了的"],
+["셨다고하면서요","一边说…了呢"],["으셨다고하면서요","一边说…了呢"],
+["셨다고하면서","一边说…了"],["으셨다고하면서","一边说…了"],
+["셨다고해도요","即使说…了呢"],["으셨다고해도요","即使说…了呢"],
+["셨다고해도","即使说…了"],["으셨다고해도","即使说…了"],
+["셨다고하면요","如果说…了呢"],["으셨다고하면요","如果说…了呢"],
+["셨다고하면","如果说…了"],["으셨다고하면","如果说…了"],
+["셨다고하니까요","因为说…了呢"],["으셨다고하니까요","因为说…了呢"],
+["셨다고하니까","因为说…了"],["으셨다고하니까","因为说…了"],
+["셨다고하지요","听说…了呢吧"],["으셨다고하지요","听说…了呢吧"],
+["셨다고하죠","听说…了呢吧"],["으셨다고하죠","听说…了呢吧"],
+["셨다고하네요","听说…了呢"],["으셨다고하네요","听说…了呢"],
+["셨다고요","说…了呢"],["으셨다고요","说…了呢"],
+["셨다고","说…了"],["으셨다고","说…了"],
+["셨다면서요","一边说…了呢"],["으셨다면서요","一边说…了呢"],
+["셨다면서","一边说…了"],["으셨다면서","一边说…了"],
+["셨다면서는요","一边说…了呢"],["으셨다면서는요","一边说…了呢"],
+["셨다면서는","一边说…了"],["으셨다면서는","一边说…了"],
+["셨다면서도요","一边说…了还呢"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서도","一边说…了还"],["으셨다면서도","一边说…了还"],
+["셨다면서요","一边说…了呢"],["으셨다면서요","一边说…了呢"],
+["셨다면서","一边说…了"],["으셨다면서","一边说…了"],
+["셨다면서는요","一边说…了呢"],["으셨다면서는요","一边说…了呢"],
+["셨다면서는","一边说…了"],["으셨다면서는","一边说…了"],
+["셨다면서도요","一边说…了还呢"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서도","一边说…了还"],["으셨다면서도","一边说…了还"],
+["셨다면서요","一边说…了呢"],["으셨다면서요","一边说…了呢"],
+["셨다면서","一边说…了"],["으셨다면서","一边说…了"],
+["셨다면서는요","一边说…了呢"],["으셨다면서는요","一边说…了呢"],
+["셨다면서는","一边说…了"],["으셨다면서는","一边说…了"],
+["셨다면서도요","一边说…了还呢"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서도","一边说…了还"],["으셨다면서도","一边说…了还"],
+["셨다면서요","一边说…了呢"],["으셨다면서요","一边说…了呢"],
+["셨다면서","一边说…了"],["으셨다면서","一边说…了"],
+["셨다면서는요","一边说…了呢"],["으셨다면서는요","一边说…了呢"],
+["셨다면서는","一边说…了"],["으셨다면서는","一边说…了"],
+["셨다면서도요","一边说…了还呢"],["으셨다면서도요","一边说…了还呢"],
+["셨다면서도","一边说…了还"],["으셨다면서도","一边说…了还"],
+["졌죠","变得…了吧"],["어졌죠","变得…了吧"],["아졌죠","变得…了吧"],["해졌죠","变得…了吧"],
+["졌네요","变得…了呢"],["어졌네요","变得…了呢"],["아졌네요","变得…了呢"],["해졌네요","变得…了呢"],
+["졌어요","变得…了"],["어졌어요","变得…了"],["아졌어요","变得…了"],["해졌어요","变得…了"],
+["졌어","变得…了"],["어졌어","变得…了"],["아졌어","变得…了"],["해졌어","变得…了"],
+["졌는데","变得…了，不过"],["어졌는데","变得…了，不过"],["아졌는데","变得…了，不过"],["해졌는데","变得…了，不过"],
+["졌지만","变得…了，但是"],["어졌지만","变得…了，但是"],["아졌지만","变得…了，但是"],["해졌지만","变得…了，但是"],
+["졌으니까","因为变得…了"],["어졌으니까","因为变得…了"],["아졌으니까","因为变得…了"],["해졌으니까","因为变得…了"],
+["졌거든요","因为变得…了呢"],["어졌거든요","因为变得…了呢"],["아졌거든요","因为变得…了呢"],["해졌거든요","因为变得…了呢"],
+["졌잖아요","不是变得…了嘛"],["어졌잖아요","不是变得…了嘛"],["아졌잖아요","不是变得…了嘛"],["해졌잖아요","不是变得…了嘛"],
+["졌잖아","不是变得…了嘛"],["어졌잖아","不是变得…了嘛"],["아졌잖아","不是变得…了嘛"],["해졌잖아","不是变得…了嘛"],
+["시는지","是否…（敬语）"],["으시는지","是否…（敬语）"],
+["시는지요","是否…呢（敬语）"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["시는지","是否…"],["으시는지","是否…"],
+["시는지요","是否…呢"],["으시는지요","是否…呢"],
+["고요","连接+礼貌：…而且呢"],["고요","…而且呢"],
+["이라고","引述系词：说是…"],["라고","引述：说是…/叫…"],
+["이래요","听说…/说是…"],["래요","听说…"],["이래","听说…"],["래","听说…"],
+["이긴","强调：是…"],["긴","强调：…是…"],
+["였잖아요","系词过去提醒：不是曾经是…嘛"],["이었잖아요","不是曾经是…嘛"],
+["였잖아","不是曾经是…嘛"],["이었잖아","不是曾经是…嘛"],
+["였거든요","系词过去解释：因为曾经是…呢"],["이었거든요","因为曾经是…呢"],
+["였거든","因为曾经是…"],["이었거든","因为曾经是…"],
+["였으니까요","因为曾经是…呢"],["이었으니까요","因为曾经是…呢"],
+["였으니까","因为曾经是…"],["이었으니까","因为曾经是…"],
+["였지만","曾经是…，但是"],["이었지만","曾经是…，但是"],
+["였는데","曾经是…，不过"],["이었는데","曾经是…，不过"],
+["였는데요","曾经是…呢"],["이었는데요","曾经是…呢"],
+["였네요","原来曾经是…呢"],["이었네요","原来曾经是…呢"],
+["였죠","曾经是…吧"],["이었죠","曾经是…吧"],
+["였어요","曾经是…"],["이었어요","曾经是…"],
+["였어","曾经是…"],["이었어","曾经是…"],
+["였나요","曾经是…吗"],["이었나요","曾经是…吗"],
+["였습니까","曾经是…吗（正式）"],["이었습니까","曾经是…吗"],
+["였습니다","曾经是…（正式）"],["이었습니다","曾经是…"],
+["였답니다","曾经是…呢"],["이었답니다","曾经是…呢"],
+["였대요","听说曾经是…"],["이었대요","听说曾经是…"],
+["였대","听说曾经是…"],["이었대","听说曾经是…"],
+["였다고","说曾经是…"],["이었다고","说曾经是…"],
+["였냐고","问曾经是…吗"],["이었냐고","问曾经是…吗"],
+["였으면","如果曾经是…"],["이었으면","如果曾经是…"],
+["였으면요","如果曾经是…呢"],["이었으면요","如果曾经是…呢"],
+["였을까요","曾经是…吗"],["이었을까요","曾经是…吗"],
+["였을걸요","大概曾经是…"],["이었을걸요","大概曾经是…"],
+["였을텐데","本会是…的"],["이었을텐데","本会是…的"],
+["였을텐데요","本会是…的呢"],["이었을텐데요","本会是…的呢"],
+["였더라면","如果当时是…"],["이었더라면","如果当时是…"],
+["였더니","曾经是…之后发现"],["이었더니","曾经是…之后发现"],
+["였더라","当时是…来着"],["이었더라","当时是…来着"],
+["였더라고요","当时是…来着呢"],["이었더라고요","当时是…来着呢"],
+["였더라고","当时是…来着"],["이었더라고","当时是…来着"],
+["였구나","原来曾经是…啊"],["이었구나","原来曾经是…啊"],
+["였군요","原来曾经是…啊"],["이었군요","原来曾经是…啊"]].forEach(function(x){ENDINGS.push(x)});
+/* try predicate analysis: strip ending, resolve stem */
+function predicateParse(w){
+ var best=null;
+ for(var i=0;i<ENDINGS.length;i++){
+  var form=ENDINGS[i][0],note=ENDINGS[i][1];
+  if(form.length>=w.length)continue;
+  if(w.slice(w.length-form.length)!==form)continue;
+  var frag=w.slice(0,w.length-form.length);
+  if(!frag)continue;
+  var hit=null,ne0=lexGet(frag);
+  if(ne0&&/^(이|예|였|이었|인|일|면|지만|인데|니까|으니까|이라서|라서|이고|이라|라|이라니|라니|이라니까|라니까|이라면서|라면서|이라고|라고|이래요|래요|이래|래|이긴|긴)/.test(form)&&!/动词|形容词/.test(ne0.pos))
+    hit={entry:{pos:"名词+系词",meaning:ne0.meaning+"（是…）"},lemma:frag+"이다",stem:frag,note:"",via:frag};
+  if(!hit)hit=stemLookup(frag,true);
+  if(!hit){var ne=lexGet(frag);
+   var hada=lexGet(frag+"하다"),doeda=lexGet(frag+"되다");
+   if(hada&&/^(해|했|하)/.test(form))
+     hit={entry:hada,lemma:frag+"하다",stem:frag,note:"",via:frag+"하다"};
+   else if(doeda&&/^(돼|됐|되)/.test(form))
+     hit={entry:doeda,lemma:frag+"되다",stem:frag,note:"",via:frag+"되다"};
+   else if(ne&&/^(이|예|였|이었|인|일)/.test(form))
+     hit={entry:{pos:"名词+系词",meaning:ne.meaning+"（是…）"},lemma:frag+"이다",stem:frag,note:"",via:frag};
+   else if(ne&&/^(해|했|하)/.test(form))
+     hit={entry:{pos:"动词",meaning:ne.meaning+"（做…）"},lemma:frag+"하다",stem:frag,note:"",via:frag};
+   else if(ne&&/^(돼|됐|되)/.test(form))
+     hit={entry:{pos:"动词",meaning:ne.meaning+"（变得…/成为…）"},lemma:frag+"되다",stem:frag,note:"",via:frag};}
+  if(hit){var score=form.length*10+(hit.via===hit.lemma?2:0)+(/动词|形容词/.test(hit.entry.pos)?20:0)+(/하다$|되다$|이다$/.test(hit.lemma)?15:0);
+   if(!best||score>best.score)best={hit:hit,ending:form,note:note,frag:frag,score:score}}}
+ /* batchim endings: 볼까/갈게/한데/갑니다/봅시다… */
+ var bm=w.match(/^(.+?)(까|게|래|걸|텐데|텐데요|수록|때|수|줄|리|뻔|터|만한|만큼|대로|뿐|거예요|거야|것같아요|것같아|것같다|지라도|망정|바에야|뿐더러|뿐만아니라|뿐만|데|걸요|거네요|건가요|게요|건|것|것이|것을|것은|것도|것만|니다|니까|시다)$/);
+ if(bm){var frag2=bm[1],tail=bm[2],lp=sylParts(lastSyl(frag2));
+  if(lp&&(lp.jong===JONG_R||lp.jong===JONG_N||lp.jong===JONG_B)){
+   var stem2=dropBatchim(frag2);
+   var hit2=stem2?stemLookup(stem2,true):null;
+   if(hit2){var note2=lp.jong===JONG_R?"冠形词尾-ㄹ（将来/可能）+ "+tail:
+      lp.jong===JONG_N?"冠形词尾-ㄴ（过去/状态）+ "+tail:"正式词尾-ㅂ"+tail;
+    var score2=(tail.length+1)*10+35;
+    if(!best||score2>best.score)best={hit:hit2,ending:tail,note:note2,frag:frag2,score:score2}}}}
+ return best}
+/* particle parse: strip 1-2 particles, resolve stem as noun/name/predicate-attributive */
+function particleParse(w,depth){
+ depth=depth||0;if(depth>2)return null;
+ var best=null;
+ for(var i=0;i<PARTICLES.length;i++){
+  var form=PARTICLES[i][0],note=PARTICLES[i][1];
+  if(form.length>=w.length)continue;
+  if(w.slice(w.length-form.length)!==form)continue;
+  var stem=w.slice(0,w.length-form.length);
+  if(!stem)continue;
+  var hit=null,sub=null;
+  var e=lexGet(stem);
+  if(e)hit={entry:e,lemma:e.lemma||stem,stem:stem,note:"",via:stem};
+  if(!hit)hit=stemLookup(stem,false);
+  if(!hit&&depth<2)sub=particleParse(stem,depth+1);
+  if(!hit&&!sub){
+   /* attributive + dependent noun: 하는게, 했던걸, 갈수, 올줄 */
+   var pp=predicateParse(stem);if(pp)sub={hit:pp.hit,parts:[{form:pp.ending,note:pp.note}],stem:pp.frag};
+  }
+  if(hit||sub){var score=form.length*10+(LEX[stem]?20:hit?5:0);
+   if(!best||score>best.score)best={hit:hit,sub:sub,particle:form,note:note,stem:stem,score:score}}}
+ return best}
+function partsFromParticle(pp){
+ var parts=[];
+ if(pp.sub){
+   if(pp.sub.hit)parts.push({lemma:pp.sub.hit.lemma,meaning:pp.sub.hit.entry.meaning,pos:pp.sub.hit.entry.pos});
+   (pp.sub.parts||[]).forEach(function(x){parts.push(x)});
+   if(pp.sub.particle)parts.push({form:pp.sub.particle,note:pp.sub.note});
+ }else if(pp.hit){
+   parts.push({lemma:pp.hit.lemma,meaning:pp.hit.entry.meaning,pos:pp.hit.entry.pos});
+   if(pp.hit.note)parts.push({form:"",note:pp.hit.note});
+ }
+ parts.push({form:pp.particle,note:pp.note});
+ return parts}
+/* numbers + counters */
+var COUNTERS={"월":"月","일":"日、号","년":"年","시":"点（时）","분":"分","초":"秒","번":"次、号","개":"个","명":"名（人）","살":"岁","원":"韩元","위":"名（排名）","층":"层、楼","호":"号","주":"周","시간":"小时","배":"倍","점":"分、点","곡":"首（歌）","집":"集","회":"回、届","차":"次、车","등":"等、名次","퍼센트":"百分之","미터":"米","킬로":"公斤/公里","그램":"克","리터":"升","잔":"杯","병":"瓶","그릇":"碗","접시":"盘","조각":"片、块","마리":"只（动物）","권":"本（书）","장":"张","페이지":"页","쪽":"页","줄":"行","세대":"代","주년":"周年","기":"期、届","시즌":"季","에피소드":"集","트랙":"首（音轨）","인분":"人份","세트":"套","쌍":"双、对","켤레":"双（鞋袜）","벌":"套（衣服）","채":"栋","칸":"格、间","곳":"处、地方","군데":"处、地方","군데군데":"到处"};
+function numberParse(w){
+ var m=w.match(/^(\d+(?:\.\d+)?)(.*)$/);if(!m)return null;
+ var num=m[1],rest=m[2]||"";
+ if(!rest)return{lemma:num,pos:"数词",meaning:num,grammar:"数字 "+num+"，在本句里表示数量/日期/时间，结合后面的量词或整句中文理解。",found:true};
+ var keys=Object.keys(COUNTERS).sort(function(a,b){return b.length-a.length});
+ for(var i=0;i<keys.length;i++){var c=keys[i];
+  if(rest.indexOf(c)===0){var tail=rest.slice(c.length);
+   var tailNote="";
+   if(tail){var pp=particleParse(num+c+tail); /* reuse notes loosely */
+     for(var j=0;j<PARTICLES.length;j++)if(tail===PARTICLES[j][0]){tailNote=" + "+tail+"（"+PARTICLES[j][1]+"）";break}
+     if(!tailNote){var ep=predicateParse("x"+tail);tailNote=" + "+tail+"（词尾/助词，见整句）"}}
+   return{lemma:num+c,pos:"数词+量词",meaning:num+" "+COUNTERS[c],
+     grammar:num+" + "+c+"（量词："+COUNTERS[c]+"）"+tailNote+"。在本句里表示具体的数量/日期/时间。",
+     found:true}}}
+ /* digit + particle only: 12월까지, 3부터 */
+ for(var j2=0;j2<PARTICLES.length;j2++){if(rest===PARTICLES[j2][0])
+   return{lemma:num,pos:"数词",meaning:num,grammar:"数字 "+num+" + "+rest+"（"+PARTICLES[j2][1]+"）。",found:true}}
+ return{lemma:num+rest,pos:"数词短语",meaning:num+" "+rest,
+   grammar:"数字 "+num+" 后接 "+rest+"，在本句里表示数量/日期/编号，结合整句中文理解。",found:true}}
+/* english / loanword tokens */
+var ENGLISH={"ok":"好、OK","okay":"好、OK","yes":"是的","no":"不","hi":"嗨","hello":"你好","bye":"拜拜","thanks":"谢谢","thank":"谢谢","sorry":"对不起","please":"请","wow":"哇","oh":"哦","ah":"啊","um":"嗯","uh":"嗯","live":"直播、现场","video":"视频","music":"音乐","song":"歌","dance":"舞蹈","stage":"舞台","concert":"演唱会","tour":"巡演","album":"专辑","fan":"粉丝","fans":"粉丝们","engene":"ENGENE（粉丝名）","enhypen":"ENHYPEN（组合名）","weverse":"Weverse（粉丝平台）","youtube":"YouTube","instagram":"Instagram","tiktok":"TikTok","twitter":"推特、X","story":"故事、限时动态","reel":"短视频","reels":"短视频","shorts":"短视频","challenge":"挑战","cover":"翻唱/翻跳","practice":"练习","behind":"幕后","making":"制作花絮","episode":"集","ep":"集","part":"部分","season":"季","special":"特别的","happy":"快乐的","birthday":"生日","merry":"快乐的","christmas":"圣诞节","new":"新的","year":"年","good":"好的","night":"夜晚","morning":"早晨","love":"爱","like":"喜欢","best":"最好的","top":"顶部、第一","first":"第一","last":"最后的","next":"下一个","coming":"即将到来的","soon":"马上","now":"现在","today":"今天","tomorrow":"明天","yesterday":"昨天","forever":"永远","always":"总是","never":"从不","together":"一起","with":"和…一起","for":"为了","you":"你","me":"我","my":"我的","your":"你的","we":"我们","our":"我们的","i":"我","im":"我是","lets":"让我们","go":"走、出发","come":"来","back":"回来、后面","home":"家","world":"世界","star":"星星","moon":"月亮","sun":"太阳","sky":"天空","dream":"梦","heart":"心","soul":"灵魂","fire":"火","ice":"冰","snow":"雪","rain":"雨","summer":"夏天","winter":"冬天","spring":"春天","fall":"秋天","autumn":"秋天","day":"天","time":"时间","life":"人生","light":"光","dark":"黑暗的","bright":"明亮的","beautiful":"美丽的","pretty":"漂亮的","cute":"可爱的","cool":"酷的","hot":"热的、火辣的","sexy":"性感的","sweet":"甜的","fresh":"清新的","young":"年轻的","free":"自由的","wild":"狂野的","crazy":"疯狂的","amazing":"惊人的","perfect":"完美的","wonderful":"精彩的","great":"伟大的、很好的","awesome":"太棒了","fantastic":"极好的","excellent":"优秀的","bravo":"好极了","encore":"安可、返场","finale":"终章","opening":"开场","ending":"结尾","intro":"intro、开场","outro":"outro、结尾","bridge":"桥段","chorus":"副歌","verse":"主歌","hook":"抓耳段落","beat":"节拍","rhythm":"节奏","melody":"旋律","lyrics":"歌词","vocal":"主唱、嗓音","rap":"说唱","rapper":"说唱歌手","dancer":"舞者","leader":"队长","maknae":"忙内（最小的成员）","hyung":"哥哥","oppa":"哥哥（女生叫）","noona":"姐姐（男生叫）","unnie":"姐姐（女生叫）","dongsaeng":"弟弟/妹妹","saranghae":"我爱你","gomawo":"谢谢","mianhae":"对不起","annyeong":"你好/再见","hwaiting":"加油","fighting":"加油","cheer":"欢呼、加油","support":"支持、应援","ticket":"票","seat":"座位","vip":"VIP","soundcheck":"试音、彩排","merch":"周边","goods":"周边","photocard":"小卡","poster":"海报","teaser":"预告","trailer":"预告片","mv":"MV、音乐视频","official":"官方的","channel":"频道","subscribe":"订阅","like":"喜欢、点赞","comment":"评论","share":"分享","follow":"关注","follower":"关注者","following":"关注中","post":"帖子","feed":"动态","profile":"个人主页","bio":"简介","link":"链接","click":"点击","play":"播放","pause":"暂停","stop":"停止","start":"开始","end":"结束","finish":"完成","ready":"准备好的","set":"准备、套装","action":"开始、动作","cut":"停、剪辑","camera":"相机","mic":"麦克风","microphone":"麦克风","speaker":"音响","headphone":"耳机","earphone":"耳机","phone":"手机","tablet":"平板","laptop":"笔记本电脑","computer":"电脑","internet":"网络","wifi":"Wi-Fi","app":"应用","game":"游戏","player":"玩家、播放器","level":"等级、关卡","score":"分数","win":"赢","lose":"输","winner":"赢家","champion":"冠军","king":"王","queen":"女王","prince":"王子","princess":"公主","angel":"天使","devil":"恶魔","vampire":"吸血鬼","wolf":"狼","cat":"猫","dog":"狗","rabbit":"兔子","bear":"熊","fox":"狐狸","panda":"熊猫","penguin":"企鹅","hamster":"仓鼠","chick":"小鸡","duck":"鸭子","frog":"青蛙","tiger":"老虎","lion":"狮子","elephant":"大象","monkey":"猴子","horse":"马","cow":"牛","pig":"猪","sheep":"羊","goat":"山羊","deer":"鹿","snake":"蛇","dragon":"龙","phoenix":"凤凰","butterfly":"蝴蝶","bee":"蜜蜂","bird":"鸟","fish":"鱼","shark":"鲨鱼","whale":"鲸鱼","dolphin":"海豚","turtle":"乌龟","snail":"蜗牛","ant":"蚂蚁","spider":"蜘蛛","flower":"花","rose":"玫瑰","tulip":"郁金香","sunflower":"向日葵","cherry":"樱桃、樱花","blossom":"花开","leaf":"叶子","tree":"树","forest":"森林","mountain":"山","river":"河","lake":"湖","sea":"海","ocean":"海洋","beach":"海滩","island":"岛","city":"城市","town":"小镇","village":"村庄","street":"街道","road":"路","bridge":"桥","building":"建筑","house":"房子","room":"房间","door":"门","window":"窗","wall":"墙","floor":"地板、楼层","roof":"屋顶","garden":"花园","park":"公园","school":"学校","hospital":"医院","hotel":"酒店","restaurant":"餐厅","cafe":"咖啡馆","coffee":"咖啡","tea":"茶","milk":"牛奶","water":"水","juice":"果汁","cake":"蛋糕","bread":"面包","pizza":"披萨","burger":"汉堡","chicken":"鸡肉、炸鸡","beef":"牛肉","pork":"猪肉","rice":"米饭","noodle":"面条","soup":"汤","salad":"沙拉","fruit":"水果","apple":"苹果","banana":"香蕉","strawberry":"草莓","grape":"葡萄","orange":"橙子、橙色","lemon":"柠檬","peach":"桃子","melon":"瓜","watermelon":"西瓜","chocolate":"巧克力","candy":"糖果","cookie":"饼干","icecream":"冰淇淋","cream":"奶油","cheese":"奶酪","butter":"黄油","sugar":"糖","salt":"盐","pepper":"胡椒、辣椒","spicy":"辣的","sweet":"甜的","sour":"酸的","bitter":"苦的","salty":"咸的","delicious":"美味的","tasty":"好吃的","yummy":"好吃的","vr":"VR、虚拟现实","tv":"电视","mbc":"MBC电视台","kbs":"KBS电视台","sbs":"SBS电视台","mnet":"Mnet电视台","who":"谁","wh":"自动字幕写法","nf":"NF（性格类型）","kpop":"K-pop、韩国流行音乐","k-pop":"K-pop"};
+/* compound split into two known words */
+function compoundParse(w){
+ var best=null;
+ for(var i=1;i<w.length;i++){
+  var a=w.slice(0,i),b=w.slice(i);
+  var ea=lexGet(a),eb=lexGet(b);
+  if(ea&&eb){var score=Math.min(a.length,b.length);
+   if(!best||score>best.score)best={a:a,b:b,ea:ea,eb:eb,score:score}}}
+ return best}
+/* main entry */
+function explainWord(raw,ctx){
+ ctx=ctx||{};
+ var surface=clean2(raw)||String(raw||"").trim();
+ var w=surface;
+ var result={surface:surface,lemma:w,pos:"",meaning:"",grammar:"",found:false,parts:[]};
+ if(!w){result.meaning="（标点/符号）";result.pos="符号";
+  result.grammar="这是字幕里的标点或符号，不单独表意，看整句中文即可。";result.found=true;return result}
+ /* symbols / music marks */
+ if(!/[0-9A-Za-z\uAC00-\uD7A3]/.test(w)){
+  result.lemma=w;result.pos="符号";result.found=true;
+  result.meaning=w.indexOf("♪")>=0||w.indexOf("♫")>=0?"音乐标记（表示有音乐/歌声）":"标点/符号";
+  result.grammar="这是字幕里的"+result.meaning+"，不单独表意，看整句中文即可。";return result}
+ /* numbers */
+ var num=numberParse(w);
+ if(num){result.lemma=num.lemma;result.pos=num.pos;result.meaning=num.meaning;
+  result.grammar=num.grammar;result.found=true;return result}
+ /* direct lexicon (authored first; auto surfaces yield to morphology) */
+ var direct=LEX[w]||null;
+ if(direct){result.lemma=direct.lemma||w;result.pos=direct.pos;result.meaning=direct.meaning;
+  result.found=true;
+  result.grammar=roleNote(w,direct,ctx,"");
+  return result}
+ /* english */
+ var low=w.toLowerCase();
+ if(/^[a-zA-Z][a-zA-Z'’-]*$/.test(w)&&ENGLISH[low]){
+  result.lemma=w;result.pos="英语/外来词";result.meaning=ENGLISH[low];result.found=true;
+  result.grammar="英语词 "+w+"，意思是「"+ENGLISH[low]+"」，在本句里"+roleByPos(result.pos,ctx)+"。";return result}
+ /* predicate endings */
+ var pp=predicateParse(w);
+ var pa=particleParse(w);
+ /* choose longer / more specific parse */
+ var usePred=null,usePart=null;
+ if(pp&&pa){if(pp.score>=pa.score)usePred=pp;else usePart=pa}
+ else if(pp)usePred=pp;else if(pa)usePart=pa;
+ var autoDirect=LEX_AUTO[w]||null;
+ var parseEntry=usePred?usePred.hit.entry:(usePart&&(usePart.hit?usePart.hit.entry:(usePart.sub&&usePart.sub.hit?usePart.sub.hit.entry:null)));
+ if(autoDirect&&(!parseEntry||parseEntry.auto)){
+  result.lemma=autoDirect.lemma||w;result.pos=autoDirect.pos;result.meaning=autoDirect.meaning;
+  result.found=true;result.grammar=roleNote(w,autoDirect,ctx,"");return result}
+ if(usePred){
+  var h=usePred.hit;
+  result.lemma=h.lemma;result.pos=h.entry.pos;result.meaning=h.entry.meaning;result.found=true;
+  var bits=[h.lemma+"（"+h.entry.meaning+"）"];
+  if(h.note)bits.push(h.note);
+  bits.push("-"+usePred.ending+"："+usePred.note);
+  result.grammar=bits.join(" + ")+"。在本句里"+roleByPos(h.entry.pos,ctx,usePred.ending)+"。";
+  result.parts=[{lemma:h.lemma,meaning:h.entry.meaning},{form:usePred.ending,note:usePred.note}];
+  return result}
+ if(usePart){
+  var parts=partsFromParticle(usePart);
+  var head=parts[0]||{};
+  result.lemma=head.lemma||usePart.stem;result.pos=head.pos||"名词";
+  result.meaning=head.meaning||usePart.stem;result.found=true;result.parts=parts;
+  result.grammar=parts.map(function(p){
+    if(p.lemma)return p.lemma+"（"+p.meaning+"）";
+    return (p.form?"-"+p.form+"：":"")+p.note}).join(" + ")+"。"+particleRole(usePart.particle,ctx);
+  return result}
+ /* stem lookup alone (attributive / adverbial / nominal forms without ending strip) */
+ var sl=stemLookup(w,false);
+ if(sl&&sl.via!==w){
+  result.lemma=sl.lemma;result.pos=sl.entry.pos;result.meaning=sl.entry.meaning;result.found=true;
+  result.grammar=sl.lemma+"（"+sl.entry.meaning+"）"+(sl.note?" + "+sl.note:"")+
+   "。这是词典形的活用形，在本句里"+roleByPos(sl.entry.pos,ctx,"")+"。";
+  return result}
+ /* name + 형/오빠/누나/언니/동생/님/씨/군/양 */
+ var nsuf=w.match(/^(.*?)(형|오빠|누나|언니|동생|님|씨|군|양)$/);
+ if(nsuf&&nsuf[1].length>=1&&LEX[nsuf[1]]){
+  var ne2=LEX[nsuf[1]];
+  result.lemma=nsuf[1];result.pos=ne2.pos;result.found=true;
+  result.meaning=ne2.meaning+" + "+nsuf[2]+"（"+({형:"哥哥",오빠:"哥哥",누나:"姐姐",언니:"姐姐",동생:"弟弟/妹妹",님:"敬称",씨:"先生/女士",군:"君",양:"小姐"})[nsuf[2]]+"）";
+  result.grammar=nsuf[1]+"（"+ne2.meaning+"）后面加称呼 -"+nsuf[2]+"，是亲近/尊敬地称呼对方。在本句里"+roleByPos(ne2.pos,ctx,"")+"。";
+  return result}
+ /* compound */
+ var comp=compoundParse(w);
+ if(comp){
+  result.lemma=comp.a+"+"+comp.b;result.pos=comp.ea.pos+"+"+comp.eb.pos;
+  result.meaning=comp.ea.meaning+" + "+comp.eb.meaning;result.found=true;
+  result.grammar="复合词："+comp.a+"（"+comp.ea.meaning+"）+ "+comp.b+"（"+comp.eb.meaning+
+   "），合起来在本句里指「"+result.meaning+"」，"+roleByPos(comp.eb.pos,ctx,"")+"。";
+  return result}
+ /* suffix honorific / plural on unknown stem */
+ var suf=w.match(/^(.*?)(님|씨|들|분)$/);
+ if(suf&&suf[1].length>=1){
+  result.lemma=suf[1];result.pos="专有名词/名词";result.found=true;
+  result.meaning=suf[1]+(suf[2]==="님"?"（敬称）":suf[2]==="씨"?"（先生/女士）":suf[2]==="들"?"们":"（位，敬称）");
+  result.grammar=suf[1]+" 是人名/名词，后缀 -"+suf[2]+" 表示"+
+   (suf[2]==="들"?"复数「们」":"尊敬称呼")+"。结合整句中文「"+(ctx.zh||"")+"」看它指谁/指什么。";
+  return result}
+ /* honest structural fallback: ASR garble / name / loanword */
+ result.lemma=w;result.pos="专有名词/外来词（自动字幕写法）";
+ result.meaning="结合整句看："+(ctx.zh?ctx.zh:"（本句暂无中文）");
+ result.grammar="「"+w+"」罗马音 "+(typeof romanize==="function"?romanize(w):"")+
+  "，这一处多半是人名、地名、外来词，或 YouTube 自动字幕把原音听写成的近似拼写，所以词典里没有标准词条。"+
+  "它在本句里"+roleByPos("名词",ctx,"")+"，整句中文是「"+(ctx.zh||"暂无")+"」，对照整句就能确定它指的是谁/什么；"+
+  "点「原声回放这一句」听原音最准。";
+ result.found=false;
+ return result}
+function particleRole(p,ctx){
+ if(/^(은|는|이는|이|가|이가|께서|께서는)$/.test(p))return "在本句里作主语/话题，是这句话谈论的对象。";
+ if(/^(을|를)$/.test(p))return "在本句里作宾语，是动作的对象。";
+ if(/^(의|에의|에서의|에게의|으로의|까지의|부터의|와의|과의|하고의|이와의|랑의|이랑의)$/.test(p))
+  return "在本句里作定语，修饰后面的名词。";
+ if(/^(에서|에|에는|에도|에만|에서는|에서도|에서만|에다가|에다)$/.test(p))
+  return "在本句里作状语，说明动作/状态发生的地点或时间。";
+ if(/^(에게|한테|께|에게도|에게만|한테도|한테만)$/.test(p))
+  return "在本句里作状语，说明动作指向/给予的对象。";
+ if(/^(으로|로|으로는|으로도|으로만|으로서|으로써|로써)$/.test(p))
+  return "在本句里作状语，说明方式、工具或方向。";
+ if(/^(와|과|이랑|랑|하고|및)$/.test(p))return "在本句里连接两个名词，表示「和…一起/和…」。";
+ if(/^(도|만|뿐|조차|마저|라도|이라도|이나|나)$/.test(p))
+  return "助词给前面的词加上「也/只/连…都」这类强调意味。";
+ if(/^(까지|부터|보다|처럼|같이|만큼|대로|마다|밖에)$/.test(p))
+  return "在本句里作状语，说明范围、比较或方式。";
+ if(/^(아|야|이여|여)$/.test(p))return "在本句里是称呼对方的呼格。";
+ if(/^(들|님|씨|분)$/.test(p))return "后缀表示复数或尊敬称呼。";
+ if(p==="게")return "在本句里作主语（것이的缩略），指前面说的那件事。";
+ if(p==="걸")return "在本句里作宾语（것을的缩略），指前面说的那件事。";
+ if(p==="건")return "在本句里作话题（것은的缩略），指前面说的那件事。";
+ return "助词/后缀说明这个词在句中的关系。"}
+function roleByPos(pos,ctx,ending){
+ var next=ctx.next?clean2(ctx.next):"",prev=ctx.prev?clean2(ctx.prev):"";
+ if(ending&&/(는|은|ㄴ|던|을|ㄹ)$/.test(ending)&&next)
+  return "作定语，修饰后面的「"+next+"」";
+ if(/副词|连接副词/.test(pos))return "作状语，修饰后面的动作/状态，或连接前后句";
+ if(/感叹词/.test(pos))return "独立表达语气，不作句子成分";
+ if(/冠形词/.test(pos))return "作定语，修饰后面的名词";
+ if(/代词|疑问词/.test(pos))return "指代人/事物/地点";
+ if(/动词|形容词/.test(pos)){
+  if(ctx.index!=null&&ctx.total!=null&&ctx.index>=ctx.total-1)return "作谓语，是这句话的核心动作/状态";
+  if(next&&/^(수|것|거|줄|리|뻔|터|데|만큼|대로|같이|처럼|보다|전에|후에|동안|사이|때|경우|중|끝|시작|김에|바람에|탓에|덕분에)$/.test(next))
+   return "和后面的「"+next+"」构成固定搭配";
+  if(next&&/^(싶어요|싶어|싶다|있어요|있어|있다|계세요|계시다|버렸어요|버렸어|버리다|주세요|줘요|줘|주다|봐요|봐|보다|볼까요|볼게요|봤어요|봤어)$/.test(next))
+   return "和后面的辅助动词「"+next+"」连用，构成复合谓语";
+  return "作谓语/述语，说明动作或状态"}
+ if(/系词/.test(pos))return "作谓语，说明主语是什么/怎么样";
+ if(/名词|专名|依存名词/.test(pos)){
+  if(ctx.index===0)return "多作主语/话题（口语常省略助词）";
+  return "作主语/宾语/状语成分（口语常省略助词，结合整句中文看）"}
+ return "结合整句中文理解它在句中的作用"}
+function roleNote(w,entry,ctx,ending){
+ var next=ctx.next?clean2(ctx.next):"";
+ var extra="";
+ if(w==="해"||w==="해요"||w==="했어요"||w==="했어"){
+   if(/^(볼까|볼까요|봐요|봐|보세요|볼게요|봤어요|봤어|본|보는|보니까)$/.test(next))
+     extra="这里和后面的「"+next+"」构成 해 보다，表示「试着做…」。";}
+ if((w==="수")&&/^(있어요|있어|있다|없어요|없어|없다|있으면|있을까요|있을게요)$/.test(next))
+   extra="这里构成 -(으)ㄹ 수 있다/없다，表示「能/不能…」。";
+ if((w==="것"||w==="거")&&/^(같아요|같아|같다|같네요|같죠|같은데|같은데요)$/.test(next))
+   extra="这里构成 -는/은 것 같다，表示「好像…」。";
+ if(/고$/.test(clean2(ctx.prev||""))&&/^(싶어요|싶어|싶다|있어요|있어|있다|계세요|버렸어요|버렸어|주세요|줘요|줘)$/.test(w))
+   extra="这里是辅助动词，和前面 -고 形构成复合谓语。";
+ return (entry.lemma&&entry.lemma!==w?"词典形是 "+entry.lemma+"。":"")+
+  "在本句里"+roleByPos(entry.pos,ctx,ending)+"。"+extra}
+/* explain every word of a line (for the expanded detail + chat) */
+function explainLine(ln){
+ var ws=wordsOf(ln.ko);
+ return ws.map(function(w,i){
+  return explainWord(w,{ko:ln.ko,zh:ln.zh,prev:ws[i-1]||"",next:ws[i+1]||"",index:i,total:ws.length})})}
+
+/* ===== categories + batch import =====
+   Category structure: 直播 is one top category; inside it member
+   subcategories in this exact order, then 全员. Plus EN-O'CLOCK,
+   播客, custom columns the user creates, and 我的练习. */
+var MEMBER_ORDER=["梁祯元","朴综星","沈载伦","朴成训","金善禹","西村力"];
+function customColumns(){
+ var cols=lsGet("columns",[]).slice();
+ practiceList().forEach(function(p){
+  if(p.cat==="custom"&&p.column&&cols.indexOf(p.column)<0)cols.push(p.column)});
+ return cols}
+function homeCategories(){
+ var cats=[{key:"all",label:"全部"},{key:"live",label:"直播"},
+  {key:"eno",label:"EN-O'CLOCK"},{key:"podcast",label:"播客"}];
+ customColumns().forEach(function(c){cats.push({key:"custom:"+c,label:c})});
+ cats.push({key:"practice",label:"我的练习"});
+ return cats}
+function destOptionsHTML(){
+ var h='<optgroup label="直播（按成员）">'
+  +MEMBER_ORDER.map(function(m){
+    return '<option value="live:'+esc(m)+'">直播 · '+esc(m)+'</option>'}).join("")
+  +'<option value="live:全员">直播 · 全员</option>'
+  +'<option value="live:">直播 · 不分子分类</option></optgroup>'
+  +'<optgroup label="其他专栏">'
+  +'<option value="eno">EN-O\'CLOCK</option>'
+  +'<option value="podcast">播客</option>'
+  +customColumns().map(function(c){
+    return '<option value="custom:'+esc(c)+'">'+esc(c)+'（我的专栏）</option>'}).join("")
+  +'<option value="practice">我的练习</option>'
+  +'<option value="new">＋ 新建专栏…</option></optgroup>';
+ return h}
+function parseDest(value,newName){
+ if(value==="new"){
+  var name=(newName||"").trim();
+  if(!name)return{err:"先给新专栏起个名字"};
+  var cols=lsGet("columns",[]);
+  if(cols.indexOf(name)<0){cols.push(name);lsSet("columns",cols)}
+  return{cat:"custom",column:name,member:"",members:name,label:name}}
+ if(value.indexOf("live:")===0){
+  var m=value.slice(5);
+  return{cat:"live",column:"直播",member:m,members:m||"直播",
+   label:"直播"+(m?" · "+m:"")}}
+ if(value.indexOf("custom:")===0){
+  var c=value.slice(7);
+  return{cat:"custom",column:c,member:"",members:c,label:c}}
+ if(value==="eno")return{cat:"eno",column:"EN-O'CLOCK",member:"",members:"EN-O'CLOCK",label:"EN-O'CLOCK"};
+ if(value==="podcast")return{cat:"podcast",column:"播客",member:"",members:"播客",label:"播客"};
+ return{cat:"practice",column:"我的练习",member:"",members:"我的练习",label:"我的练习"}}
+function parseBatchLinks(text){
+ var raw=String(text||"").split(/[\s,;，；、]+/).map(function(s){return s.trim()}).filter(Boolean);
+ var out=[],seen={};
+ raw.forEach(function(tok){
+  var yt=parseYtId(tok);
+  var isDirect=/\.(mp4|mp3|m4a|webm|mov|m3u8)(\?|$)/i.test(tok);
+  if(!yt&&!isDirect)return;
+  var key=yt||tok;
+  if(seen[key])return;seen[key]=1;
+  out.push({url:tok,yt:yt||"",direct:isDirect?tok:""})});
+ return out}
+function fetchTimeout(url,opts,ms){
+ opts=opts||{};ms=ms||14000;
+ if(typeof AbortController==="undefined")return fetch(url,opts);
+ var ctl=new AbortController();opts.signal=ctl.signal;
+ var t=setTimeout(function(){ctl.abort()},ms);
+ return fetch(url,opts).then(function(r){clearTimeout(t);return r},
+  function(e){clearTimeout(t);throw e})}
+async function fetchYtTitle(yt){
+ try{
+  var r=await fetchTimeout("https://noembed.com/embed?url="+
+   encodeURIComponent("https://www.youtube.com/watch?v="+yt),{},10000);
+  if(r.ok){var d=await r.json();if(d&&d.title)return d.title}
+ }catch(e){}
+ return "YouTube 视频 "+yt}
+function parseJson3Captions(data){
+ var lines=[];
+ ((data&&data.events)||[]).forEach(function(ev){
+  if(!ev.segs)return;
+  var text=ev.segs.map(function(s){return s.utf8||""}).join("")
+   .replace(/\n+/g," ").replace(/\s+/g," ").trim();
+  if(!text||text==="♪"||text==="♫")return;
+  var start=(ev.tStartMs||0)/1000;
+  var dur=(ev.dDurationMs||0)/1000;
+  lines.push({start:start,end:dur?start+dur:null,ko:text,zh:"",analysis:null})});
+ lines.sort(function(a,b){return a.start-b.start});
+ /* drop exact consecutive duplicates (ASR rolling captions) */
+ var out=[];
+ lines.forEach(function(ln){
+  var prev=out[out.length-1];
+  if(prev&&prev.ko===ln.ko&&Math.abs(prev.start-ln.start)<2)return;
+  out.push(ln)});
+ return out}
+async function fetchCaptionTrack(yt,lang,kind){
+ var url="https://www.youtube.com/api/timedtext?v="+encodeURIComponent(yt)+
+  "&lang="+encodeURIComponent(lang)+(kind?"&kind="+encodeURIComponent(kind):"")+"&fmt=json3";
+ var r=await fetchTimeout(url,{},14000);
+ if(!r.ok)throw new Error("字幕接口返回 "+r.status);
+ var text=await r.text();
+ if(!text||!text.trim())return null;
+ try{return parseJson3Captions(JSON.parse(text))}catch(e){return null}}
+async function fetchCaptionList(yt){
+ var url="https://www.youtube.com/api/timedtext?v="+encodeURIComponent(yt)+"&type=list";
+ var r=await fetchTimeout(url,{},14000);
+ if(!r.ok)return[];
+ var xml=await r.text();
+ var tracks=[],re=/<track[^>]*>/g,m;
+ while((m=re.exec(xml))){
+  var tag=m[0];
+  function attr(n){var mm=tag.match(new RegExp(n+'="([^"]*)"'));return mm?mm[1]:""}
+  tracks.push({lang:attr("lang_code"),kind:attr("kind"),name:attr("name")})}
+ return tracks}
+function alignZh(koLines,zhLines){
+ if(!zhLines||!zhLines.length)return 0;
+ var aligned=0;
+ koLines.forEach(function(ln){
+  var end=ln.end||ln.start+3;
+  var parts=zhLines.filter(function(z){
+   var zend=z.end||z.start+3;
+   return z.start<end&&zend>ln.start}).map(function(z){return z.ko});
+  if(parts.length){ln.zh=parts.join(" ");aligned++}});
+ return aligned}
+async function translateLines(lines){
+ /* Korean -> Simplified Chinese, chunked; honest partial failure */
+ var done=0,chunkSize=25;
+ for(var i=0;i<lines.length;i+=chunkSize){
+  var chunk=lines.slice(i,i+chunkSize);
+  var q=chunk.map(function(l){return l.ko}).join("\n");
+  try{
+   var url="https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=zh-CN&dt=t&q="+
+    encodeURIComponent(q);
+   var r=await fetchTimeout(url,{},16000);
+   if(!r.ok)continue;
+   var data=await r.json();
+   var text=((data&&data[0])||[]).map(function(seg){return seg[0]||""}).join("");
+   var parts=text.split("\n");
+   if(parts.length===chunk.length){
+    chunk.forEach(function(ln,j){ln.zh=(parts[j]||"").trim();if(ln.zh)done++});
+   }else if(parts.length>1){
+    /* line counts drifted: assign in order up to the shorter side */
+    var n=Math.min(parts.length,chunk.length);
+    for(var j=0;j<n;j++){chunk[j].zh=(parts[j]||"").trim();if(chunk[j].zh)done++}
+   }
+  }catch(e){/* keep going; caller reports how many got Chinese */}
+ }
+ return done}
+/* Fetch Korean captions (+ Chinese track or translation) for a video.
+   Resolves {lines, zhCount, zhSource}; rejects with a readable reason.
+   Never fabricates subtitles. */
+async function fetchCaptions(yt){
+ var tracks=[];
+ try{tracks=await fetchCaptionList(yt)}catch(e){tracks=[]}
+ var koTracks=tracks.filter(function(t){return t.lang==="ko"||t.lang.indexOf("ko")===0});
+ koTracks.sort(function(a,b){return (a.kind==="asr"?1:0)-(b.kind==="asr"?1:0)});
+ var koLines=null,lastErr=null;
+ var attempts=koTracks.length?koTracks:[{lang:"ko",kind:""},{lang:"ko",kind:"asr"}];
+ for(var i=0;i<attempts.length&&!koLines;i++){
+  try{
+   var got=await fetchCaptionTrack(yt,attempts[i].lang,attempts[i].kind);
+   if(got&&got.length)koLines=got;
+  }catch(e){lastErr=e}}
+ if(!koLines){
+  throw new Error(lastErr?
+   "字幕抓取失败（"+(lastErr.message||lastErr)+"）。这个视频可能没有韩语字幕，或 YouTube 暂时不让外部读取。可以点重试，或打开视频后粘贴字幕。":
+   "没取到韩语字幕：这个视频可能没有韩语字幕轨，或 YouTube 暂时不让外部读取。可以点重试，或打开视频后粘贴字幕。")}
+ var zhCount=0,zhSource="";
+ var zhTracks=tracks.filter(function(t){
+  return ["zh-Hans","zh-CN","zh","zh-TW","zh-Hant"].indexOf(t.lang)>=0});
+ zhTracks.sort(function(a,b){
+  var order=["zh-Hans","zh-CN","zh","zh-TW","zh-Hant"];
+  return order.indexOf(a.lang)-order.indexOf(b.lang)});
+ for(var j=0;j<zhTracks.length&&!zhCount;j++){
+  try{
+   var zhLines=await fetchCaptionTrack(yt,zhTracks[j].lang,zhTracks[j].kind);
+   if(zhLines&&zhLines.length){zhCount=alignZh(koLines,zhLines);
+    if(zhCount)zhSource="官方中文字幕对齐"}
+  }catch(e){}}
+ if(!zhCount){
+  zhCount=await translateLines(koLines);
+  if(zhCount)zhSource="韩语字幕自动翻译成中文"}
+ return{lines:koLines,zhCount:zhCount,zhSource:zhSource}}
+function upsertPractice(item){
+ var list=practiceList(),found=-1;
+ list.forEach(function(p,i){if(String(p.id)===String(item.id))found=i});
+ if(found>=0)list[found]=item;else list.unshift(item);
+ lsSet("practice",list);return item}
+async function importOne(link,dest,onStatus){
+ function say(state,text,extra){if(onStatus)onStatus(state,text,extra||{})}
+ var exist=allItems().filter(function(x){
+  return (link.yt&&x.yt===link.yt)||(link.direct&&x.direct===link.direct)})[0];
+ if(exist){
+  say("skip","已在库里，跳过：「"+exist.title+"」",{id:exist.id});
+  return{state:"skip",id:exist.id}}
+ say("working","正在导入…");
+ var title=link.yt?await fetchYtTitle(link.yt):"音视频练习";
+ var item={id:"p"+Date.now()+Math.floor(Math.random()*100000),
+  title:title,yt:link.yt||"",direct:link.direct||"",
+  date:new Date().toISOString().slice(0,10),lines:[],note:"",
+  cat:dest.cat,column:dest.column,member:dest.member,members:dest.members,
+  subStatus:"none",subError:""};
+ if(link.direct){
+  item.subStatus="none";
+  item.subError="直链视频没法自动抓字幕，打开后粘贴字幕就能学。";
+  upsertPractice(item);
+  say("ok","已导入到「"+dest.label+"」："+title+"（直链无自动字幕，打开后可粘贴字幕）",{id:item.id});
+  return{state:"ok",id:item.id}}
+ try{
+  say("working","已拿到标题，正在抓韩语字幕…");
+  var cap=await fetchCaptions(link.yt);
+  item.lines=cap.lines;item.subStatus="ok";item.subError="";
+  upsertPractice(item);
+  say("ok","已导入到「"+dest.label+"」："+title+" · "+cap.lines.length+" 句韩语字幕"+
+   (cap.zhCount?"，中文 "+cap.zhCount+" 句（"+cap.zhSource+"）":"，中文没配上（打开后可重试）")+
+   "，点词有逐词解释",{id:item.id});
+  return{state:"ok",id:item.id};
+ }catch(e){
+  item.subStatus="failed";item.subError=e.message||String(e);
+  upsertPractice(item);
+  say("fail","视频已导入到「"+dest.label+"」并能在页面里播放，但字幕没取到："+item.subError,
+   {id:item.id,retry:true});
+  return{state:"fail",id:item.id,error:item.subError}}
+}
+async function retryCaptions(id,onStatus){
+ var item=practiceList().filter(function(p){return String(p.id)===String(id)})[0];
+ if(!item||!item.yt){if(onStatus)onStatus("fail","这个视频没有 YouTube 链接，没法自动抓字幕，打开后粘贴字幕吧。");return null}
+ if(onStatus)onStatus("working","正在重新抓韩语字幕…");
+ try{
+  var cap=await fetchCaptions(item.yt);
+  item.lines=cap.lines;item.subStatus="ok";item.subError="";
+  upsertPractice(item);
+  if(onStatus)onStatus("ok","字幕补上了："+cap.lines.length+" 句韩语"+
+   (cap.zhCount?"，中文 "+cap.zhCount+" 句（"+cap.zhSource+"）":"，中文没配上")+"，点词有逐词解释");
+  return item;
+ }catch(e){
+  item.subStatus="failed";item.subError=e.message||String(e);
+  upsertPractice(item);
+  if(onStatus)onStatus("fail","还是没取到字幕："+item.subError);
+  return null}
+}
+
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
  $$("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
@@ -1242,7 +2580,11 @@ function detailHTML(i){var ln=L.lines[i],a=ln.analysis;
  var notes=lsGet("notes."+L.it.id,{}),studied=lsGet("studied."+L.it.id,[]);
  var h='<div class="detail" data-detail="'+i+'">';
  if(a&&a.tokens)h+='<div>'+a.tokens.map(function(t){return '<span class="tok"><b class="ko">'+esc(t.surface)+'</b><span>'+esc(t.meaning_zh||"")+'</span></span>'}).join("")+'</div>';
- else h+='<p class="sub">这一句的逐词中文还没解析，点任意一个词可以查罗马音、朗读并加生词；整句中文在上面。</p>';
+ else{var explained=explainLine(ln);
+  h+='<b>逐词解析</b><div style="margin-top:8px">'+explained.map(function(t){
+   return '<span class="tok"><b class="ko">'+esc(t.surface)+'</b><span>'+esc(t.meaning)+
+    (t.lemma&&t.lemma!==t.surface?'（'+esc(t.lemma)+'）':"")+'</span></span>'}).join("")+'</div>'
+  +'<p class="sub">点任意一个词看词义、词性/原形和它在这句里的语法作用。</p>'}
  if(a&&a.grammar_notes&&a.grammar_notes.length)h+='<b>语法笔记</b><ul class="grammar">'+a.grammar_notes.map(function(g){return '<li>'+esc(g)+'</li>'}).join("")+'</ul>';
  if(a&&a.nuance)h+='<p class="sub">语气：'+esc(a.nuance)+'</p>';
  h+='<label class="fl">我的笔记<textarea class="field" rows="2" data-note="'+i+'" placeholder="记下这句的用法、自己的造句…">'+esc(notes[i]||"")+'</textarea></label>'
@@ -1276,12 +2618,25 @@ function bindDetail(i){var root=$("#sub-"+i);if(!root)return;
  var det=$(".detail",root);if(det)det.onclick=function(e){e.stopPropagation()}}
 function renderSubs(){var body=$("#modebody");if(!body||!L)return;
  if(!L.lines.length){
+  var prac=L.prac||practiceList().filter(function(x){return String(x.id)===String(L.it.id)})[0];
   body.innerHTML=(L.loadErr?'<div class="notice warn">字幕没加载出来：'+esc(L.loadErr)+'。刷新页面再试。</div>':"")
+  +(prac&&prac.subStatus==="failed"?'<div class="notice warn">字幕没取到：'+esc(prac.subError||"")+'</div>':"")
   +'<div class="panel"><h2>这一条还没有字幕</h2>'
-  +'<p class="sub">视频可以在上面直接播。把韩语字幕粘贴进来就能逐句学：支持 SRT / VTT，或一行一句的纯文本（没有时间轴时按顺序排列）。</p>'
+  +(prac&&prac.yt?'<p class="sub">视频可以在上面直接播。点下面重新抓韩语字幕，配上中文和逐词解释；抓不到会说明原因。</p>'
+    +'<button class="bigbtn" id="retry-subs">重新抓取字幕</button>'
+    +'<p id="retry-msg" role="status" style="font-weight:700;margin-top:10px"></p>':"")
+  +'<p class="sub">也可以把韩语字幕粘贴进来逐句学：支持 SRT / VTT，或一行一句的纯文本（没有时间轴时按顺序排列）。</p>'
   +'<label class="fl">粘贴字幕<textarea class="field ko" id="paste-subs" rows="8" placeholder="00:00:01,000 --> 00:00:03,000&#10;안녕하세요…"></textarea></label>'
   +'<p id="paste-msg" role="status" style="color:var(--accent2);font-weight:700"></p>'
   +'<button class="bigbtn" id="paste-go">导入字幕</button></div>';
+  var retryBtn=$("#retry-subs");
+  if(retryBtn)retryBtn.onclick=function(){
+   retryBtn.disabled=true;
+   retryCaptions(L.it.id,function(state,text){
+    var msg=$("#retry-msg");if(msg)msg.textContent=text;
+    if(state==="ok"){var p2=practiceList().filter(function(x){return String(x.id)===String(L.it.id)})[0];
+     if(p2){L.prac=p2;L.lines=p2.lines||[];renderSubs()}}
+    else if(state==="fail")retryBtn.disabled=false})};
   $("#paste-go").onclick=function(){var lines=parseSubs($("#paste-subs").value);
    if(!lines.length){$("#paste-msg").textContent="没认出字幕内容，检查一下格式";return}
    L.lines=lines;savePracticeLines();renderSubs()};
@@ -1341,29 +2696,29 @@ function parseSubs(text){var lines=[],blocks=String(text).replace(/\r/g,"").spli
   else textRows.forEach(function(r){var ko=r.replace(/<[^>]+>/g,"").trim();
    if(ko)lines.push({start:null,end:null,ko:ko,zh:"",analysis:null})})});
  return lines}
-function savePracticeLines(){if(L.it.cat!=="practice")return;
- var list=practiceList();list.forEach(function(p){if(p.id===L.it.id)p.lines=L.lines});
- lsSet("practice",list)}
-function openWord(li,wi){var ln=L.lines[li],surface=wordsOf(ln.ko)[wi]||"";
+function savePracticeLines(){
+ var list=practiceList(),found=false;
+ list.forEach(function(p){if(String(p.id)===String(L.it.id)){
+  p.lines=L.lines;p.subStatus="ok";p.subError="";found=true;L.prac=p}});
+ if(found)lsSet("practice",list)}
+function openWord(li,wi){var ln=L.lines[li],ws=wordsOf(ln.ko),surface=ws[wi]||"";
  var tok=null;
  if(ln.analysis&&ln.analysis.tokens){tok=ln.analysis.tokens.filter(function(t){
    return cleanWord(t.surface)===cleanWord(surface)})[0]||ln.analysis.tokens[wi]||null}
- var gloss=lsGet("glossary",[]).filter(function(g){
-   return cleanWord(surface).indexOf(cleanWord(g.korean))>=0||(g.misheard&&g.misheard.split(/[,，]/).some(function(m){return cleanWord(m.trim())===cleanWord(surface)}))})[0];
+ var ex=tok?{lemma:tok.lemma||surface,pos:tok.pos||"",meaning:tok.meaning_zh||"",grammar:tok.grammar||""}
+  :explainWord(surface,{ko:ln.ko,zh:ln.zh,prev:ws[wi-1]||"",next:ws[wi+1]||"",index:wi,total:ws.length});
  var mask=document.createElement("div");mask.className="sheetmask";
  mask.innerHTML='<div class="sheet" role="dialog" aria-label="查词">'
  +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div>'
  +'<p class="ko" style="font-size:32px;font-weight:800;margin:0">'+esc(surface)+'</p>'
  +'<p class="meta">'+esc(romanize(surface))
- +(tok&&tok.lemma&&tok.lemma!==tok.surface?' · 词典形 <span class="ko"><b>'+esc(tok.lemma)+'</b></span>':"")
- +(tok&&tok.pos?' · '+esc(tok.pos):"")+'</p></div>'
+ +(ex.lemma&&ex.lemma!==cleanWord(surface)?' · 词典形 <span class="ko"><b>'+esc(ex.lemma)+'</b></span>':"")
+ +(ex.pos?' · '+esc(ex.pos):"")+'</p></div>'
  +'<button class="iconbtn" data-close aria-label="关闭">'+icon("close")+'</button></div>'
- +(tok&&tok.meaning_zh?'<p style="font-size:19px;font-weight:700">'+esc(tok.meaning_zh)+'</p>'
-   :gloss?'<p style="font-size:19px;font-weight:700">'+esc(gloss.chinese||gloss.english||"人名")+'（人名词表）</p>'
-   :'<p class="sub">这一句的逐词中文还没解析。可以先听朗读、看整句中文，或把你查到的意思填下面加进生词本。</p>')
- +(tok&&tok.grammar?'<div style="background:var(--surface2);border-radius:16px;padding:14px;line-height:1.7"><b style="color:var(--accent2)">在本句里：</b>'+esc(tok.grammar)+'</div>':"")
+ +'<p style="font-size:19px;font-weight:700">'+esc(ex.meaning)+'</p>'
+ +(ex.grammar?'<div style="background:var(--surface2);border-radius:16px;padding:14px;line-height:1.7"><b style="color:var(--accent2)">在本句里：</b>'+esc(ex.grammar)+'</div>':"")
  +'<p class="ko sub" style="margin-top:12px">原句：'+esc(ln.ko)+(ln.zh?'<br>'+esc(ln.zh):"")+'</p>'
- +'<label class="fl">中文意思（加生词时用）<input class="field" data-meaning value="'+esc(tok?tok.meaning_zh||"":gloss?gloss.chinese||"":"")+'" placeholder="中文意思"></label>'
+ +'<label class="fl">中文意思（加生词时用）<input class="field" data-meaning value="'+esc(ex.meaning||"")+'" placeholder="中文意思"></label>'
  +'<p data-msg role="status" style="color:var(--accent2);font-weight:700"></p>'
  +'<div class="row"><button class="pill" data-speak>'+icon("speaker")+'朗读</button>'
  +(ln.start!=null?'<button class="pill" data-replayword>'+icon("play")+'原声回放这一句</button>':"")+'</div>'
@@ -1377,8 +2732,8 @@ function openWord(li,wi){var ln=L.lines[li],surface=wordsOf(ln.ko)[wi]||"";
  $("[data-addvocab]",mask).onclick=function(){
   var vocab=lsGet("vocab",[]);
   if(vocab.some(function(v){return v.word===surface})){$("[data-msg]",mask).textContent="这个词已经在生词本里啦";return}
-  vocab.unshift({word:surface,lemma:tok?tok.lemma||"":"",pos:tok?tok.pos||"":"",
-   meaning:$("[data-meaning]",mask).value.trim(),grammar:tok?tok.grammar||"":"",
+  vocab.unshift({word:surface,lemma:ex.lemma||"",pos:ex.pos||"",
+   meaning:$("[data-meaning]",mask).value.trim()||ex.meaning||"",grammar:ex.grammar||"",
    example:ln.ko,liveTitle:L.it.title,mastered:false});
   lsSet("vocab",vocab);$("[data-msg]",mask).textContent="已加入生词本"}};
 /* ===== dictation / fill / chat ===== */
@@ -1476,11 +2831,14 @@ function chatAnswer(q){var ln=L.cur>=0?L.lines[L.cur]:(L.sel>=0?L.lines[L.sel]:L
   if(a&&a.grammar_notes&&a.grammar_notes.length)
    return "当前句："+ln.ko+"\n"+(ln.zh||"")+"\n\n"+a.grammar_notes.join("\n\n")
     +(a.nuance?"\n\n语气："+a.nuance:"");
-  return "当前句："+ln.ko+"\n"+(ln.zh||"")+"\n\n这一句还没有逐词语法解析。先看逐词罗马音跟读，展开这句能看到每个词；带解析的句子（比如播客开头几句）我能把语法拆给你。"}
+  var exs=explainLine(ln);
+  return "当前句："+ln.ko+"\n"+(ln.zh||"")+"\n\n逐词拆解：\n"
+   +exs.map(function(t){return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+t.meaning+"。"+t.grammar}).join("\n")}
  if(/换个说法|另一种|怎么说/.test(q)){
-  if(a&&a.tokens)return "当前句："+ln.ko+"\n逐词意思："+a.tokens.map(function(t){return t.surface+"="+t.meaning_zh}).join("，")
-   +"\n试着把句尾换个语气再说一遍：去掉 요 更随意，加上 요 更礼貌。跟读原声最管用，点这句的 0.75×。";
-  return "当前句："+ln.ko+"\n"+(ln.zh||"")+"\n跟读小技巧：先 0.75× 听清每个词，再 1× 跟上节奏。句尾的 요 是礼貌体，去掉会变成对朋友说话的语气。"}
+  var toks=a&&a.tokens?a.tokens.map(function(t){return t.surface+"="+t.meaning_zh})
+   :explainLine(ln).map(function(t){return t.surface+"="+t.meaning});
+  return "当前句："+ln.ko+"\n逐词意思："+toks.join("，")
+   +"\n试着把句尾换个语气再说一遍：去掉 요 更随意，加上 요 更礼貌。跟读原声最管用，点这句的 0.75×。"}
  if(/造句|新句|例句/.test(q)){
   var ws=wordsOf(ln.ko).map(cleanWord).filter(function(w){return w.length>=2});
   var w=ws[0]||"";
@@ -1488,7 +2846,8 @@ function chatAnswer(q){var ln=L.cur>=0?L.lines[L.cur]:(L.sel>=0?L.lines[L.sel]:L
  if(/翻译|意思|中文/.test(q))return ln.ko+"\n→ "+(ln.zh||"这一句还没有中文翻译。");
  if(/生词|单词|词/.test(q)){
   if(a&&a.tokens)return a.tokens.map(function(t){return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+t.meaning_zh}).join("\n");
-  return "当前句的词："+wordsOf(ln.ko).map(function(w){return w+" "+romanize(w)}).join(" · ")
+  return explainLine(ln).map(function(t){
+   return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+t.meaning}).join("\n")
    +"\n点任意一个词可以加进生词本。"}
  return "我陪你看当前这句：\n"+ln.ko+"\n"+(ln.zh||"")
   +"\n\n可以问我：拆语法 / 逐词意思 / 换个说法 / 造新句 / 这场的高频口头禅。"}
