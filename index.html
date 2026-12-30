@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://www.youtube-nocookie.com">
 <link rel="preconnect" href="https://www.youtube.com">
 <script async src="https://www.youtube.com/iframe_api"></script>
 <title>韩语直播学习</title>
@@ -64,17 +63,17 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .playerbox{position:relative;width:min(100%,calc((100dvh - 400px)*16/9));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
 .playerbox iframe,.playerbox video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .playerbox iframe{z-index:1}
-/* transparent shields over the YouTube embed chrome: the main shield
-   covers the title bar, avatar, share/watch-later buttons, poster and
-   centre play button, and toggles playback in-page on tap; the logo
-   shield covers the bottom-right "Watch on YouTube" logo. The bottom
-   control strip (play, volume, progress, settings, fullscreen) stays
-   exposed and clickable. Combined with the iframe sandbox (no popups,
-   no top-navigation) nothing in the video area can leave the page. */
+/* One transparent shield covers the WHOLE YouTube embed (title bar,
+   avatar, share/watch-later, poster, centre play, bottom control strip
+   and the "Watch on YouTube" logo): no tap can reach the iframe, so
+   nothing in the video area can navigate away to YouTube, on iPad,
+   desktop or phone. Tapping the shield toggles in-page playback; play/
+   seek/rate/fullscreen live in our own bottom bar. The shield is only
+   lifted from the error notice, when YouTube itself demands a sign-in
+   inside the player (see showErrorNotice). */
 .ytshield{position:absolute;z-index:3;background:transparent;border:0;padding:0;margin:0;min-height:0;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .ytshield:active{opacity:1}
-.ytshield-main{left:0;right:0;top:0;bottom:54px}
-.ytshield-logo{right:0;bottom:0;width:clamp(86px,26%,116px);height:54px}
+.ytshield-main{left:0;right:0;top:0;bottom:0}
 .noplayer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#e9f3f0,#fff);padding:24px;text-align:center}
 .notice{border-radius:20px;padding:12px 14px;margin:8px 0 2px;line-height:1.6;font-size:14px;max-height:24dvh;overflow-y:auto;overscroll-behavior:contain}
 .notice.warn{background:#fff4e0;color:#7a5200}
@@ -265,7 +264,8 @@ var ICONS={
  back:'<path d="M20 12H5M10.5 6.5L5 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
  close:'<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
  chevUp:'<path d="M5.5 15L12 8.5 18.5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
- chevDown:'<path d="M5.5 9L12 15.5 18.5 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+ chevDown:'<path d="M5.5 9L12 15.5 18.5 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+ expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
 };
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(ICONS[n]||"")+'</svg>'}
 function wordsOf(k){return String(k||"").split(/\s+/).filter(Boolean)}
@@ -497,12 +497,17 @@ function renderVocab(){
   lsSet("vocab",vocab);renderVocab()};
 }
 /* ===== live / study: official YouTube IFrame API =====
-   youtube-nocookie embed, playsinline/enablejsapi/controls, real
-   origin only on https. The iframe is sandboxed WITHOUT popups or
-   top-navigation, and transparent shields cover its title bar,
-   poster and logo (see .ytshield), so tapping the video only
-   toggles in-page playback — on iPad, desktop and phone alike —
-   and nothing in the video area can navigate away to YouTube.
+   Plain www.youtube.com embed (NOT youtube-nocookie) with NO sandbox
+   attribute: a sandboxed / nocookie iframe cannot present YouTube's
+   own cookies or storage, so on iPad/desktop YouTube treats it as an
+   anonymous bot and blocks playback with "sign in to confirm you're
+   not a bot" (surfacing as error 150), while the same page plays on
+   iPhone. Anti-jump is the full-cover shield instead (see .ytshield):
+   taps never reach the iframe, so its title/logo/login links cannot
+   navigate away, and playback is driven from our own controls.
+   playsinline/enablejsapi, real origin only on https,
+   referrerPolicy strict-origin-when-cross-origin (YouTube's own
+   recommended embed referrer policy).
    Subtitle time comes ONLY from getCurrentTime() while PLAYING
    (or <video> currentTime for direct links): pause/buffering/
    no-connection freeze subs. */
@@ -512,14 +517,13 @@ function pageEnv(){try{var p=window.location.protocol;
  if(p==="http:")return{https:false,preview:false,origin:null,label:"HTTP（本地预览）"};
  return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}catch(e){return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}}
 /* iframe_api loader: preloaded at boot, retries across official
-   sources (www.youtube.com, then youtube-nocookie.com, then www
-   again). A slow/blocked script must never be reported as "script
+   sources (www.youtube.com, retried). A slow/blocked script must never be reported as "script
    failed" while the embed itself is fine: readiness is also polled
    (YT.Player may appear even if the ready callback was missed), and
    playback does not depend on this script at all — see bridge below. */
 var ytApiPromise=null,ytApiState="idle"; /* idle|loading|ready|failed */
 var YT_API_SOURCES=["https://www.youtube.com/iframe_api",
- "https://www.youtube-nocookie.com/iframe_api",
+ "https://www.youtube.com/iframe_api",
  "https://www.youtube.com/iframe_api"];
 function ytApiReady(){return !!(window.YT&&window.YT.Player)}
 function loadYtApi(){if(ytApiReady()){ytApiState="ready";return Promise.resolve(window.YT)}
@@ -558,7 +562,7 @@ function loadYtApi(){if(ytApiReady()){ytApiState="ready";return Promise.resolve(
    player's real currentTime via infoDelivery. No fake clock:
    subtitle time only ever comes from getCurrentTime() (YT.Player)
    or infoDelivery.currentTime (bridge). */
-var YT_EMBED_ORIGINS=["https://www.youtube-nocookie.com","https://www.youtube.com"];
+var YT_EMBED_ORIGINS=["https://www.youtube.com"];
 function bridgePost(payload){if(!L||!L.iframe||!L.iframe.contentWindow)return false;
  var msg=JSON.stringify(payload),sent=false;
  YT_EMBED_ORIGINS.forEach(function(o){
@@ -589,8 +593,7 @@ function onBridgeMessage(myL,e){if(L!==myL)return;
  if(d.event==="onReady"){L.bridgeReady=true;onPlayerReady()}
  else if(d.event==="onStateChange"){L.bridgeReady=true;onPlayerReady();
   if(typeof d.info==="number")onYtState(d.info)}
- else if(d.event==="onError"){L.error=(d.info&&d.info.code!=null)?d.info.code:d.info;
-  showErrorNotice()}
+ else if(d.event==="onError"){handlePlayerError((d.info&&d.info.code!=null)?d.info.code:d.info)}
  else if(d.event==="infoDelivery"&&d.info){L.bridgeReady=true;
   if(typeof d.info.currentTime==="number")L.bridgeTime=d.info.currentTime;
   if(typeof d.info.duration==="number"&&d.info.duration>0)L.bridgeDur=d.info.duration;
@@ -631,7 +634,7 @@ async function renderLive(id){
  lsSet("lastPlayed",{id:id,at:Date.now()});
  var startSec=lsGet("progress",{})[id]||0;
  L={it:it,lines:[],mode:"subs",player:null,ready:false,ytReady:false,bridgeReady:false,iframe:null,bridgeId:null,bridgeTime:null,bridgeDur:0,onMsg:null,handshake:null,readyTimer:null,state:-1,error:null,api:false,apiFail:false,
-    playing:false,t:startSec,cur:-1,curWord:-1,rate:1,follow:true,loop:false,sel:-1,
+    playing:false,t:startSec,cur:-1,curWord:-1,rate:1,follow:true,loop:false,sel:-1,errRetried:false,errRetrying:false,
     replayEnd:null,pendingSeek:null,pendingPlay:false,env:pageEnv(),showZh:true,showRom:true,
     poll:null,progAt:0,dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
  $("#app").innerHTML='<main class="livewrap">'
@@ -677,7 +680,8 @@ function bottomBarHTML(){
  +'<button class="ratebtn" id="b-back" aria-label="快退10秒">-10s</button>'
  +'<button class="seek" id="b-seek" aria-label="播放进度，点按跳转"><span class="track"><span class="fill" id="b-fill" style="width:0%"></span></span></button>'
  +'<button class="ratebtn" id="b-fwd" aria-label="快进10秒">+10s</button>'
- +'<span class="t" id="bt-dur" style="color:var(--dim)">--:--</span></div>'
+ +'<span class="t" id="bt-dur" style="color:var(--dim)">--:--</span>'
+ +'<button class="ratebtn" id="b-full" aria-label="全屏看视频">'+icon("expand")+'</button></div>'
  +'<div class="ctrlrow"><button class="ctrl" id="b-prev" aria-label="上一句字幕">'+icon("prev")+'</button>'
  +'<button class="ctrl" id="b-loop" aria-label="单句循环" aria-pressed="false">'+icon("loop")+'</button>'
  +'<button class="ctrl main" id="b-play" aria-label="播放或暂停">'+icon("play")+'</button>'
@@ -709,6 +713,13 @@ function bindBottomBar(){
  $("#b-next").onclick=function(){jumpLine(1)};
  $("#b-loop").onclick=function(){L.loop=!L.loop;updateBottomBar()};
  $$(".rateseg [data-rate]").forEach(function(b){b.onclick=function(){setRate(+b.dataset.rate)}});
+ var fullBtn=$("#b-full");if(fullBtn)fullBtn.onclick=function(){
+  var box=$("#playerbox");if(!box)return;
+  try{if(document.fullscreenElement){document.exitFullscreen();return}
+   var req=box.requestFullscreen||box.webkitRequestFullscreen;
+   if(req){var r=req.call(box);if(r&&r.catch)r.catch(function(){})}
+   else if(L&&L.iframe&&L.iframe.requestFullscreen)L.iframe.requestFullscreen();
+  }catch(e){}};
  $("#b-seek").onclick=function(e){var r=this.getBoundingClientRect(),d=durEst();
   if(d){resumeFollow();seekTo(Math.max(0,(e.clientX-r.left)/r.width*d),L.playing)}};
 }
@@ -752,13 +763,13 @@ function mountPlayer(startSec){
   if(L.env.origin)params.set("origin",L.env.origin);
   var iframe=document.createElement("iframe");
   iframe.title=it.title+" 视频";
-  /* sandbox set before src: scripts + same-origin keep the player
-     and its postMessage API working (the embed is cross-origin, so
-     it cannot strip its own sandbox); deliberately NO allow-popups,
-     NO allow-popups-to-escape-sandbox and NO allow-top-navigation,
-     so the embed's title/logo links cannot open YouTube. */
-  iframe.setAttribute("sandbox","allow-scripts allow-same-origin allow-presentation");
-  iframe.setAttribute("allow","accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen");
+  /* Deliberately NO sandbox attribute and the www.youtube.com host
+     (not youtube-nocookie): sandbox/nocookie strip YouTube's cookies
+     and storage, which made iPad/desktop hit the "sign in to confirm
+     you're not a bot" wall (error 150) while iPhone played. This is
+     YouTube's standard embed allow list; navigation away is blocked
+     by the full-cover shield below, not by sandboxing the player. */
+  iframe.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen");
   iframe.allowFullscreen=true;
   iframe.referrerPolicy="strict-origin-when-cross-origin";
   var myL=L;
@@ -768,34 +779,27 @@ function mountPlayer(startSec){
   L.onMsg=function(e){onBridgeMessage(myL,e)};
   window.addEventListener("message",L.onMsg);
   iframe.onload=function(){if(L===myL)bridgeListen()};
-  iframe.src="https://www.youtube-nocookie.com/embed/"+it.yt+"?"+params.toString();
+  iframe.src="https://www.youtube.com/embed/"+it.yt+"?"+params.toString();
   box.appendChild(iframe);
-  /* shields sit above the embed chrome: main covers title/poster/
-     centre, logo covers bottom-right; the bottom control strip
-     between them stays reachable. Tapping either shield toggles
-     playback in-page via the same path as the bottom play button. */
+  /* One shield covers the entire embed, bottom strip and logo
+     included: taps toggle playback in-page via the same path as the
+     bottom play button and can never reach a YouTube link. */
   var shield=document.createElement("button");
   shield.type="button";shield.className="ytshield ytshield-main";
   shield.setAttribute("aria-label","播放或暂停视频");
   shield.onclick=function(){if(L===myL)togglePlay()};
   shield.oncontextmenu=function(e){e.preventDefault()};
   box.appendChild(shield);
-  var logoShield=document.createElement("button");
-  logoShield.type="button";logoShield.className="ytshield ytshield-logo";
-  logoShield.setAttribute("aria-hidden","true");logoShield.tabIndex=-1;
-  logoShield.onclick=function(){if(L===myL)togglePlay()};
-  logoShield.oncontextmenu=function(e){e.preventDefault()};
-  box.appendChild(logoShield);
   /* bridge handshake: keep asking until the embed answers */
   var tries=0;bridgeListen();
   L.handshake=setInterval(function(){if(L!==myL||L.bridgeReady||++tries>60){
     clearInterval(myL.handshake);if(L===myL)L.handshake=null;return}
    bridgeListen()},600);
   loadYtApi().then(function(YT){if(L!==myL)return;L.api=true;
-   try{L.player=new YT.Player(iframe,{host:"https://www.youtube-nocookie.com",events:{
+   try{L.player=new YT.Player(iframe,{host:"https://www.youtube.com",events:{
     onReady:function(e){if(L!==myL)return;L.player=e.target;L.ytReady=true;onPlayerReady()},
     onStateChange:function(e){if(L!==myL)return;onYtState(e.data)},
-    onError:function(e){if(L!==myL)return;L.error=e.data;showErrorNotice();}
+    onError:function(e){if(L!==myL)return;handlePlayerError(e.data)}
    }})}catch(err){/* bridge still covers playback */}
   }).catch(function(){if(L!==myL)return;L.apiFail=true;
    /* script failed on every source, but the bridge may still be
@@ -819,7 +823,7 @@ function mountPlayer(startSec){
  
 }
 function onYtState(s){if(!L||L.state===s)return;L.state=s;
- if(s===1){L.playing=true;clearNotice();resumeFollow();startPoll();
+ if(s===1){L.playing=true;L.errRetried=false;L.errRetrying=false;setShieldsVisible(true);clearNotice();resumeFollow();startPoll();
   var t0=realTime();if(t0!=null){L.t=t0;syncSubs(t0,true)}if(L.mode==="subs")scrollToCur(true)}
  else{L.playing=false;if(L.poll){clearInterval(L.poll);L.poll=null}
   var t=realTime();if(t!=null){L.t=t;syncSubs(t,true)}saveProgress(true)}
@@ -899,11 +903,25 @@ var pinResizeT=null;
 window.addEventListener("resize",function(){if(!L||!L.follow||L.mode!=="subs")return;
  clearTimeout(pinResizeT);pinResizeT=setTimeout(function(){
   if(L&&L.follow&&L.mode==="subs")scrollToCur(false)},120)});
+function setShieldsVisible(v){$$(".ytshield").forEach(function(el){el.style.display=v?"":"none"})}
+function handlePlayerError(code){if(!L||L.errRetrying)return;L.error=code;
+ /* 101/150 also fire for YouTube's sign-in / not-a-bot wall, not only
+    for embed-forbidden videos: remount the plain www embed once
+    automatically before bothering the user with a notice. */
+ if((code===101||code===150)&&!L.errRetried){L.errRetried=true;L.errRetrying=true;
+  var myL=L;
+  showNotice("info","YouTube 刚才没让视频在页面里播，正在自动重新加载一次播放器…");
+  setTimeout(function(){if(L!==myL)return;L.errRetrying=false;
+   teardownConnection();L.error=null;L.state=-1;L.playing=false;
+   L.pendingSeek=L.t;var box=$("#playerbox");if(box)box.innerHTML="";
+   clearNotice();mountPlayer(L.t);updateBottomBar()},900);
+  return}
+ showErrorNotice()}
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
  var r=$("#pretry");if(r)r.onclick=function(){if(!L)return;
   teardownConnection();
-  L.error=null;L.apiFail=false;L.state=-1;L.playing=false;
+  L.error=null;L.apiFail=false;L.errRetried=false;L.errRetrying=false;L.state=-1;L.playing=false;
   L.pendingSeek=L.t;L.pendingPlay=false;
   var box=$("#playerbox");if(box)box.innerHTML="";clearNotice();mountPlayer(L.t);updateBottomBar()}}
 function clearNotice(){var n=$("#pnotice");if(n)n.innerHTML=""}
@@ -914,7 +932,21 @@ function showApiFailNotice(){if(!L||L.ready)return;
  showNotice("warn",(L.env.preview?"预览沙盒限制了 YouTube 播放器，":"播放器脚本和直连通道都没连上，")
   +"页面内播放暂时连不上。字幕可以点着学，位置保留在 "+fmt(L.t)+"。点重新加载播放器再试，或换个网络。")}
 function showErrorNotice(){var code=L.error;
- var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密",101:"这个视频禁止在其他网站内嵌播放",150:"这个视频禁止在其他网站内嵌播放",153:"播放器配置被平台拒绝"}[code]||"播放器报错";
+ if(code===101||code===150){
+  /* Do not claim "embed forbidden": on iPad/desktop this code is just
+     as often YouTube's sign-in / not-a-bot wall. Offer the one path
+     that can clear it — temporarily lift the shield so the login
+     button inside the player is tappable — then re-cover. */
+  showNotice("warn","YouTube 还没让这个视频在页面里播（错误码 "+code+"）。这不一定是视频禁止嵌入，平板和电脑上它也常这样要求先登录、确认不是机器人。先点「重新加载播放器」；画面里要是出现「请登录」，点下面「放开画面点登录」，再点画面里的登录按钮——会打开 YouTube 登录页，登录完切回来点「重新加载播放器」就行。字幕位置保留在 "+fmt(L.t)+"，可以先点字幕学。");
+  var n=$("#pnotice .notice");if(!n)return;
+  var lift=document.createElement("button");
+  lift.type="button";lift.className="pill";lift.style.margin="8px 0 0 8px";
+  lift.textContent="放开画面点登录";
+  var lifted=false;
+  lift.onclick=function(){lifted=!lifted;setShieldsVisible(!lifted);
+   lift.textContent=lifted?"恢复防跳转（盖回画面）":"放开画面点登录"};
+  n.appendChild(lift);return}
+ var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密",153:"播放器配置被平台拒绝"}[code]||"播放器报错";
  showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。")}
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
