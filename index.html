@@ -61,8 +61,10 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .livetitle{font-size:17px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .split{flex:1;min-height:0;display:flex;flex-direction:column}
 .leftcol{flex:none;min-width:0}
-.playerbox{position:relative;width:min(100%,calc((100dvh - 400px)*16/9));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
+.playerbox{position:relative;width:min(100%,calc((100dvh - 400px)*var(--vrn,1.7778)));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;transition:width .28s ease;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
 .playerbox iframe,.playerbox video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+/* portrait video on a portrait phone: leave room for subtitles */
+.split.vport .playerbox{min-width:0;width:min(100%,calc((100dvh - 470px)*var(--vrn,.5625)))}
 .playerbox iframe{z-index:1}
 /* One transparent shield covers the WHOLE YouTube embed (title bar,
    avatar, share/watch-later, poster, centre play, bottom control strip
@@ -91,7 +93,10 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .notice.warn{background:#fff4e0;color:#7a5200}
 .notice.info{background:#e9f3f0;color:#0b5a4e}
 .notice a{color:inherit;font-weight:800}
+.leftctl{width:min(100%,660px);margin:0 auto}
+.leftctl .modebar{width:100%}
 .modebar{display:flex;gap:6px;flex-wrap:nowrap;width:min(100%,660px);margin:0 auto;padding:8px 0;scrollbar-width:none}
+.playerbox:fullscreen,.playerbox:-webkit-full-screen{width:100%!important;height:100%;aspect-ratio:auto;border-radius:0}
 .modebar .pill{flex:1 1 0;min-width:0;justify-content:center;padding:7px 2px;font-size:14px}
 #modebody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 #modebody>.panel{margin:6px 0;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -117,7 +122,8 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .word.cur .ko{font-weight:800;color:var(--hot);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
 .zh{margin-top:6px;font-size:15px;line-height:1.65;color:var(--dim)}
 .subline.playing .zh{color:#4b5563}
-.sidebtns{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.sidebtns{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.sidebtns .ratebtn{min-height:30px;padding:3px 10px}
 .ratebtn{border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;background:var(--surface2);color:var(--dim);min-height:32px;font-variant-numeric:tabular-nums}
 .ratebtn.on{background:#111;color:#fff}
 .detail{margin-top:12px;border-top:1px solid var(--border);padding-top:12px;cursor:default}
@@ -153,17 +159,36 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .empty{text-align:center;color:var(--dim);padding:48px 16px;line-height:1.7}
 @media(max-width:640px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr;gap:12px}.card .ct{font-size:14px}h1{font-size:30px}.word .ko{font-size:18px}}
 @media(max-width:420px){.grid{grid-template-columns:1fr}}
-@media(orientation:landscape) and (min-width:700px),(min-width:1024px){
- .livewrap{max-width:1440px}
- .split{display:grid;grid-template-columns:minmax(0,50%) minmax(0,1fr);column-gap:22px;align-items:stretch}
- .leftcol{overflow-y:auto;overscroll-behavior:contain;min-height:0}
- .playerbox{width:min(100%,calc((100dvh - 215px)*16/9))}
+/* Landscape screen (iPad landscape / desktop / phone landscape):
+   landscape video takes the left ~60%, subtitles the right ~40%
+   (subtitle column capped at a readable 460px on wide desktops, so
+   the video keeps growing there instead). The player is sized by
+   BOTH the column width and the available height via --vrn (the
+   video's real width/height ratio, set from JS), and the left
+   column centres video + mode buttons vertically with auto margins
+   so no big blank strip is left underneath. */
+@media(orientation:landscape) and (min-width:700px){
+ .livewrap{max-width:1920px}
+ .split{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,38%,460px);column-gap:14px;align-items:stretch}
+ .leftcol{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;min-height:0;min-width:0}
+ .leftcol .playerbox{margin-top:auto;width:min(100%,calc((100dvh - 232px)*var(--vrn,1.7778)))}
+ .leftcol .leftctl{margin-bottom:auto;width:min(880px,100%,max(calc((100dvh - 232px)*var(--vrn,1.7778)),560px))}
  #modebody{height:100%}
- .bottombar .inner{display:flex;align-items:center;gap:18px;max-width:1200px}
+ .bottombar .inner{display:flex;align-items:center;gap:18px;max-width:1720px}
  .seekrow{flex:1;min-width:0}
  .ctrlrow{margin-top:0;flex:none}
  .ctrl{width:40px;height:40px}.ctrl.main{width:46px;height:46px}
  .followbtn{bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ /* Portrait video (9:16 Weverse live) on a landscape screen: the
+    player keeps its own tall ratio and fills the available height
+    instead of sitting in a 16:9 box with black side bars. Mode
+    buttons move under the subtitles so the video can use the full
+    height; the subtitle column is capped and the pair is centred. */
+ .split.vport{grid-template-columns:auto minmax(0,clamp(460px,46vw,760px));grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"player subs" "player ctl";justify-content:center;column-gap:16px}
+ .split.vport .leftcol{display:contents}
+ .split.vport .playerbox{grid-area:player;align-self:center;margin:0;width:calc((100dvh - 142px)*var(--vrn,.5625));max-width:46vw}
+ .split.vport .leftctl{grid-area:ctl;width:100%;margin:0}
+ .split.vport #modebody{grid-area:subs;min-height:0}
 }
 
 /* ===== liquid glass ===== */
@@ -236,7 +261,53 @@ select.field{appearance:auto;font:inherit}
 .importrow.working .st{background:#fff4e0;color:#7a5200}
 .importrow .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .subchips{padding-left:14px;border-left:3px solid var(--border);margin-left:6px}
-@media(prefers-reduced-motion:reduce){button{transition:none}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){button,.playerbox{transition:none}html{scroll-behavior:auto}}
+/* ===== bigger video page on tablet & desktop =====
+   Gated on min-width:700px AND min-height:560px so phones are untouched
+   in both orientations (phone portrait is narrower, phone landscape is
+   shorter). The video takes the space the old 50/50 split and the 1100px/
+   1440px caps left unused; subtitles stay on the same screen, right
+   beside (landscape/desktop) or directly under (portrait) the video. */
+@media(min-width:700px) and (min-height:560px){
+ .livewrap{max-width:1920px;padding:8px 12px 4px}
+ .backrow{margin-bottom:6px}
+ .modebar{padding:7px 0}
+ .word .ko{font-size:20px}
+ .zh{font-size:15.5px}
+ .bottombar{padding:4px 12px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ .bottombar .inner{display:flex;align-items:center;gap:18px;max-width:1720px;padding:7px 16px 8px}
+ .seekrow{flex:1;min-width:0}
+ .ctrlrow{margin-top:0;flex:none}
+ .ctrl{width:40px;height:40px}.ctrl.main{width:46px;height:46px}
+ .followbtn{bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+}
+/* iPad / tablet portrait (incl. iPad Pro, which the old min-width:1024px
+   rule forced into the narrow 50% column): video full width edge to
+   edge, compact one-row control bar, subtitles fill the rest below. */
+@media(min-width:700px) and (min-height:560px) and (orientation:portrait){
+ .livewrap{padding:8px 8px 4px}
+ .backrow{padding:0 4px}
+ .split{display:flex;flex-direction:column}
+ .leftcol{flex:none;overflow:visible}
+ .playerbox{width:min(100%,calc((100dvh - 330px)*var(--vrn,1.7778)));border-radius:22px}
+ .leftctl{width:min(840px,100%,max(calc((100dvh - 330px)*var(--vrn,1.7778)),560px))}
+ /* portrait video on a portrait tablet: tall player, subtitles
+    keep the lower ~40% of the screen */
+ .split.vport .playerbox{width:min(100%,calc((100dvh - 470px)*var(--vrn,.5625)))}
+ .split.vport .leftctl{width:min(100%,640px)}
+ #modebody{height:auto}
+ .word .ko{font-size:21px}
+ .zh{font-size:16px}
+ .bottombar .inner{max-width:1100px}
+}
+/* ===== subtitle error reports + feedback list ===== */
+.reportbtn{color:var(--coral)}
+.reportbtn.done{background:rgba(254,226,226,.85);color:var(--coral);border-color:rgba(217,83,54,.4)}
+.reasonrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.fbcard{flex-direction:column;align-items:stretch;gap:6px}
+.fbcard .ko-line{font-size:18px;font-weight:700;line-height:1.5}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:80;background:linear-gradient(180deg,#3d3d44,#101013);color:#fff;border-radius:999px;padding:11px 20px;font-weight:700;box-shadow:0 16px 40px rgba(17,17,19,.35);max-width:calc(100vw - 32px);text-align:center}
+.sheet h2{margin:0 0 6px;font-size:20px}
 </style>
 </head>
 <body>
@@ -285,7 +356,8 @@ var ICONS={
  close:'<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
  chevUp:'<path d="M5.5 15L12 8.5 18.5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
  chevDown:'<path d="M5.5 9L12 15.5 18.5 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
- expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+ expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+ flag:'<path d="M5.5 21V4.5M5.5 5c3.5-2 6.5 1.6 10 .2v8c-3.5 1.4-6.5-2.2-10-.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
 };
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(ICONS[n]||"")+'</svg>'}
 function wordsOf(k){return String(k||"").split(/\s+/).filter(Boolean)}
@@ -306,6 +378,232 @@ function hangulCount(s){var n=0;for(var i=0;i<s.length;i++){var c=s[i];if(c>="�
 /* ===== local storage (vocab / practice / progress) ===== */
 function lsGet(k,d){try{var v=localStorage.getItem("krlive."+k);return v?JSON.parse(v):d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem("krlive."+k,JSON.stringify(v))}catch(e){}}
+/* ===== subtitle error reports + user lexicon corrections =====
+   Every subtitle line has a 报错 button beside it. A report keeps
+   the video, timestamp, original Korean/Chinese, chosen reasons,
+   an optional corrected word/line and a note, saved on this device;
+   the feedback list can copy one or all of them as plain text to
+   send back for fixing. If she fills in a word and its correct
+   translation, that pair is stored in her local lexicon and from
+   then on wins everywhere: tapped-word explanations, the per-word
+   breakdown, and subtitle Chinese (the old rendering is swapped
+   for hers wherever that Korean word appears). */
+var FB_CACHE=null,ULEX_CACHE=null;
+function fbList(){if(!FB_CACHE)FB_CACHE=lsGet("feedback",[]);return FB_CACHE}
+function fbSave(list){FB_CACHE=list;lsSet("feedback",list)}
+function ulexList(){if(!ULEX_CACHE)ULEX_CACHE=lsGet("userLex",[]);return ULEX_CACHE}
+function ulexSave(list){ULEX_CACHE=list;lsSet("userLex",list)}
+function userLexGet(word){if(!word)return null;var w=clean2(word),list=ulexList();
+ for(var i=0;i<list.length;i++)if(list[i].ko===w||list[i].lemma===w)return list[i];
+ return null}
+function applyUserLexZh(ko,zh){if(!zh||!ko)return zh;var out=zh;
+ ulexList().forEach(function(e){
+  if(!e.zh||out.indexOf(e.zh)>=0)return;
+  if(ko.indexOf(e.ko)<0&&(!e.lemma||ko.indexOf(e.lemma)<0))return;
+  (e.olds||[]).slice().sort(function(a,b){return b.length-a.length})
+   .forEach(function(old){
+    if(old&&old!==e.zh&&old.indexOf(e.zh)<0&&e.zh.indexOf(old)<0
+     &&out.indexOf(old)>=0)out=out.split(old).join(e.zh)})});
+ return out}
+function reapplyUserLex(){if(!L)return;
+ L.lines.forEach(function(ln){if(ln.zhOrig==null)ln.zhOrig=ln.zh||"";
+  ln.zh=applyUserLexZh(ln.ko,ln.zhOrig)})}
+function saveUserLex(word,zh,line){
+ word=clean2(word);zh=String(zh||"").trim();
+ if(!word||!zh)return null;
+ var prev=userLexGet(word),olds=[];
+ function addOld(x){x=String(x||"").trim();
+  if(x&&x!==zh&&olds.indexOf(x)<0)olds.push(x)}
+ if(prev)addOld(prev.zh);
+ if(line&&line.analysis&&line.analysis.tokens){
+  var tok=line.analysis.tokens.filter(function(t){
+   return clean2(t.surface)===word||clean2(t.lemma||"")===word})[0];
+  if(tok)addOld(tok.meaning_zh)}
+ var ex=explainWord(word,{ko:line?line.ko:word,zh:"",index:0,total:1});
+ addOld(ex.meaning);
+ String(ex.meaning||"").split(/[；;、，,]/).forEach(addOld);
+ var entry={ko:word,lemma:(ex.lemma&&clean2(ex.lemma)!==word)?clean2(ex.lemma):"",
+  zh:zh,olds:olds,at:Date.now()};
+ ulexSave([entry].concat(ulexList().filter(function(e){return e.ko!==word})));
+ return entry}
+function toast(msg){var old=$(".toast");if(old)old.remove();
+ var t=document.createElement("div");t.className="toast";
+ t.setAttribute("role","status");t.textContent=msg;
+ document.body.appendChild(t);
+ setTimeout(function(){if(t.parentNode)t.remove()},2600)}
+function copyText(text,done){
+ function fallback(){var ta=document.createElement("textarea");ta.value=text;
+  ta.style.position="fixed";ta.style.opacity="0";
+  document.body.appendChild(ta);ta.focus();ta.select();
+  var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  ta.remove();return ok}
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  var settled=false;
+  function finish(ok){if(!settled){settled=true;done(ok)}}
+  setTimeout(function(){finish(fallback())},1200);
+  navigator.clipboard.writeText(text).then(function(){finish(true)},
+   function(){finish(fallback())})}
+ else done(fallback())}
+function showCopySheet(text){
+ var mask=document.createElement("div");mask.className="sheetmask";
+ mask.innerHTML='<div class="sheet" role="dialog" aria-label="复制反馈">'
+ +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">'
+ +'<h2>长按全选复制</h2><button class="iconbtn" data-close aria-label="关闭">'
+ +icon("close")+'</button></div>'
+ +'<textarea class="field" rows="12" readonly>'+esc(text)+'</textarea></div>';
+ document.body.appendChild(mask);
+ mask.onclick=function(e){if(e.target===mask)mask.remove()};
+ $("[data-close]",mask).onclick=function(){mask.remove()};
+ var ta=$("textarea",mask);ta.focus();ta.select()}
+function feedbackText(list){
+ var head="【字幕报错】共 "+list.length+" 条";
+ return head+"\n"+list.map(function(f,i){
+  var rows=[(i+1)+". 《"+f.title+"》"
+   +((f.date||f.members)?"（"+[f.date,f.members].filter(Boolean).join(" · ")+"）":"")
+   +" "+fmt(f.start)+" 第"+(f.line+1)+"句"];
+  if(f.yt)rows.push("视频：https://www.youtube.com/watch?v="+f.yt
+   +(f.start?"&t="+Math.floor(f.start)+"s":""));
+  rows.push("韩语："+f.ko);
+  if(f.zh)rows.push("中文："+f.zh);
+  if(f.reasons&&f.reasons.length)rows.push("问题："+f.reasons.join("、"));
+  if(f.word&&f.wordZh)rows.push("词库纠正："+f.word+" → "+f.wordZh);
+  if(f.correctLine)rows.push("整句应改："+f.correctLine);
+  if(f.note)rows.push("说明："+f.note);
+  return rows.join("\n")}).join("\n\n")}
+function copyFeedback(list){
+ if(!list.length){toast("还没有反馈可以复制");return}
+ var text=feedbackText(list);
+ copyText(text,function(ok){
+  if(ok)toast("已复制，发给我就行");
+  else showCopySheet(text)})}
+var REPORT_REASONS=["韩语听错","中文翻译错","时间轴不对","逐词解释错","罗马音不对","其他"];
+function openReport(i){
+ if(!L||!L.lines[i])return;
+ var ln=L.lines[i],picked={};
+ var mask=document.createElement("div");mask.className="sheetmask";
+ mask.innerHTML='<div class="sheet" role="dialog" aria-label="字幕报错">'
+ +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">'
+ +'<div><h2>字幕报错</h2><p class="meta" style="margin:0">'+esc(L.it.title)
+ +' · '+fmt(ln.start)+' · 第 '+(i+1)+' 句</p></div>'
+ +'<button class="iconbtn" data-close aria-label="关闭">'+icon("close")+'</button></div>'
+ +'<p class="ko" style="font-size:19px;font-weight:700;line-height:1.55;margin:12px 0 2px">'
+ +esc(ln.ko)+'</p>'
+ +((ln.zhOrig||ln.zh)?'<p class="sub" style="margin:0">'+esc(ln.zhOrig||ln.zh)+'</p>':"")
+ +'<label class="fl" style="margin-bottom:0">问题出在哪（可多选）</label>'
+ +'<div class="reasonrow">'+REPORT_REASONS.map(function(r){
+   return '<button class="pill" data-reason="'+esc(r)+'" aria-pressed="false">'
+   +esc(r)+'</button>'}).join("")+'</div>'
+ +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+ +'<label class="fl">错的词（韩语，可选）<input class="field ko" data-fword placeholder="例：성훈"></label>'
+ +'<label class="fl">这个词应该译成<input class="field" data-fwordzh placeholder="例：成训"></label></div>'
+ +'<p class="sub" style="margin:0">填了词和译法会自动存入词库，之后点词解释和字幕翻译都优先按这个译，全站一致。</p>'
+ +'<label class="fl">整句应该怎么改（可选）<textarea class="field" rows="2" data-fline placeholder="正确的韩语或中文整句"></textarea></label>'
+ +'<label class="fl">说明（可选）<textarea class="field" rows="2" data-fnote placeholder="补充说明"></textarea></label>'
+ +'<p data-fmsg role="status" style="color:var(--coral);font-weight:700"></p>'
+ +'<button class="bigbtn" data-fsubmit>提交反馈</button>'
+ +'<div class="row" style="margin-top:10px"><button class="pill" data-flist>查看反馈列表'
+ +(fbList().length?"（"+fbList().length+"）":"")+'</button></div></div>';
+ document.body.appendChild(mask);
+ function close(){mask.remove()}
+ mask.onclick=function(e){if(e.target===mask)close()};
+ $("[data-close]",mask).onclick=close;
+ $$("[data-reason]",mask).forEach(function(b){b.onclick=function(){
+  var r=b.dataset.reason;picked[r]=!picked[r];
+  b.classList.toggle("on",!!picked[r]);
+  b.setAttribute("aria-pressed",picked[r]?"true":"false")}});
+ $("[data-flist]",mask).onclick=function(){close();saveProgress(true);go({type:"feedback"})};
+ $("[data-fsubmit]",mask).onclick=function(){
+  var reasons=REPORT_REASONS.filter(function(r){return picked[r]});
+  var word=$("[data-fword]",mask).value.trim();
+  var wordZh=$("[data-fwordzh]",mask).value.trim();
+  var correctLine=$("[data-fline]",mask).value.trim();
+  var note=$("[data-fnote]",mask).value.trim();
+  var msg=$("[data-fmsg]",mask);
+  if(wordZh&&!word){msg.textContent="填了译法的话，把错的韩语词也填上，我好存进词库";return}
+  if(!reasons.length&&!word&&!correctLine&&!note){
+   msg.textContent="选一个问题原因，或填一下哪里错了";return}
+  var entry={id:Date.now(),at:new Date().toISOString(),
+   itemId:L.it.id,title:L.it.title,members:L.it.members||"",
+   date:L.it.date||"",yt:L.it.yt||"",line:i,start:ln.start,
+   ko:ln.ko,zh:ln.zhOrig||ln.zh||"",reasons:reasons,
+   word:word,wordZh:wordZh,correctLine:correctLine,note:note};
+  fbSave([entry].concat(fbList()));
+  var lexEntry=(word&&wordZh)?saveUserLex(word,wordZh,ln):null;
+  if(lexEntry)reapplyUserLex();
+  if(L.mode==="subs")renderSubsKeep();
+  var sheet=$(".sheet",mask);
+  sheet.innerHTML='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">'
+  +'<h2>已记下啦</h2><button class="iconbtn" data-close aria-label="关闭">'
+  +icon("close")+'</button></div>'
+  +'<p class="sub">这条反馈保存在这台设备里了。点下面复制，发给我就能照着改。</p>'
+  +(lexEntry?'<p class="sub">「<span class="ko"><b>'+esc(lexEntry.ko)+'</b></span>」已存入词库，以后都译成「<b>'
+    +esc(lexEntry.zh)+'</b>」，点词解释和字幕翻译已经按这个来了。</p>':"")
+  +'<button class="bigbtn" data-fcopy>复制这条反馈发给我</button>'
+  +'<div class="row" style="margin-top:10px">'
+  +'<button class="pill" data-flist>查看反馈列表（'+fbList().length+'）</button>'
+  +'<button class="pill" data-fdone>继续看字幕</button></div>';
+  $("[data-close]",sheet).onclick=close;
+  $("[data-fdone]",sheet).onclick=close;
+  $("[data-fcopy]",sheet).onclick=function(){copyFeedback([entry])};
+  $("[data-flist]",sheet).onclick=function(){
+   close();saveProgress(true);go({type:"feedback"})}};}
+function renderFeedback(){
+ var list=fbList(),lex=ulexList();
+ $("#app").innerHTML='<main class="wrap" style="max-width:820px">'
+ +'<div class="backrow"><button class="iconbtn" id="fbback" aria-label="返回直播库">'
+ +icon("back")+'</button><div><div class="livetitle">字幕反馈</div>'
+ +'<div class="meta">共 '+list.length+' 条 · 保存在这台设备里，复制后发给我就能照着改</div></div></div>'
+ +(list.length?'<button class="bigbtn" id="fb-copyall" style="margin:6px 0 14px">一键复制全部反馈（'
+   +list.length+' 条）</button>'
+  +list.map(function(f){
+   return '<div class="vocabrow fbcard">'
+   +'<div class="meta">'+esc(f.title)
+   +((f.date||f.members)?" · "+esc([f.date,f.members].filter(Boolean).join(" · ")):"")
+   +' · '+fmt(f.start)+' · 第 '+(f.line+1)+' 句</div>'
+   +'<div class="ko-line ko">'+esc(f.ko)+'</div>'
+   +(f.zh?'<div class="sub">'+esc(f.zh)+'</div>':"")
+   +(f.reasons&&f.reasons.length?'<div>'+f.reasons.map(function(r){
+     return '<span class="tag">'+esc(r)+'</span>'}).join("")+'</div>':"")
+   +(f.word&&f.wordZh?'<div>词库纠正：<span class="ko"><b>'+esc(f.word)
+     +'</b></span> → <b>'+esc(f.wordZh)+'</b></div>':"")
+   +(f.correctLine?'<div>整句应改：'+esc(f.correctLine)+'</div>':"")
+   +(f.note?'<div class="sub">说明：'+esc(f.note)+'</div>':"")
+   +'<div class="row" style="margin-top:4px">'
+   +'<button class="pill" data-fbcopy="'+f.id+'">复制这条</button>'
+   +'<button class="pill" data-fbdel="'+f.id+'" style="color:var(--coral)">删除</button>'
+   +'</div></div>'}).join("")
+  +'<div style="text-align:center;margin:16px 0"><button class="pill" id="fb-clear" style="color:var(--coral)">清空全部反馈</button></div>'
+  :'<div class="empty"><b style="color:var(--text)">还没有反馈</b><br>看字幕时每句旁边都有「报错」键，点它就能报</div>')
+ +'<section class="panel"><h2>我的词库纠正（'+lex.length+'）</h2>'
+ +'<p class="sub">这些译法优先于原来的解释，点词和字幕翻译都按这个来，全站一致。</p>'
+ +(lex.length?lex.map(function(e,i){
+   return '<div class="vocabrow"><div style="flex:1;min-width:0">'
+   +'<span class="ko" style="font-size:19px;font-weight:800">'+esc(e.ko)+'</span>'
+   +(e.lemma?' <span class="meta">'+esc(e.lemma)+'</span>':"")
+   +' → <b>'+esc(e.zh)+'</b>'
+   +((e.olds&&e.olds.length)?'<div class="meta">原来译成：'+esc(e.olds.join("；"))+'</div>':"")
+   +'</div><button class="pill" data-lexdel="'+i+'" style="color:var(--coral)">删除</button></div>'}).join("")
+  :'<p class="sub">还没有。报错时填上词和正确译法，就会自动加进来。</p>')
+ +'</section></main>'+navHTML("feedback");
+ bindNav(document);
+ $("#fbback").onclick=function(){go({type:"home"})};
+ var copyAll=$("#fb-copyall");
+ if(copyAll)copyAll.onclick=function(){copyFeedback(fbList())};
+ $$("[data-fbcopy]").forEach(function(b){b.onclick=function(){
+  var f=fbList().filter(function(x){return String(x.id)===b.dataset.fbcopy})[0];
+  if(f)copyFeedback([f])}});
+ $$("[data-fbdel]").forEach(function(b){b.onclick=function(){
+  fbSave(fbList().filter(function(x){return String(x.id)!==b.dataset.fbdel}));
+  renderFeedback();toast("已删除这条反馈")}});
+ var clearBtn=$("#fb-clear");
+ if(clearBtn)clearBtn.onclick=function(){
+  if(clearBtn.dataset.armed){fbSave([]);renderFeedback();toast("反馈已清空")}
+  else{clearBtn.dataset.armed="1";clearBtn.textContent="再点一次确认清空全部"}};
+ $$("[data-lexdel]").forEach(function(b){b.onclick=function(){
+  var l=ulexList().slice();l.splice(+b.dataset.lexdel,1);ulexSave(l);
+  renderFeedback();toast("已从词库删掉，恢复原来的译法")}})}
+
+
 /* ===== catalog ===== */
 var CAT=(window.__CATALOG__||[]).map(function(a){return{id:a[0],title:a[1],members:a[2],date:a[3],yt:a[4],lineCount:a[5],dur:a[6],cat:a[7],note:a[8]}});
 var byId={};CAT.forEach(function(c){byId[c.id]=c});
@@ -338,14 +636,15 @@ function navHTML(active){
  return '<nav class="glassnav" aria-label="主导航"><div class="inner">'
  +'<button data-nav="home" class="'+(active==="home"?"on":"")+'">直播库</button>'
  +'<button data-nav="search" class="'+(active==="search"?"on":"")+'">搜视频</button>'
- +'<button data-nav="vocab" class="'+(active==="vocab"?"on":"")+'">生词本</button></div></nav>'}
+ +'<button data-nav="vocab" class="'+(active==="vocab"?"on":"")+'">生词本</button>'
+ +'<button data-nav="feedback" class="'+(active==="feedback"?"on":"")+'">反馈'+(fbList().length?" "+fbList().length:"")+'</button></div></nav>'}
 function bindNav(root){$$("[data-nav]",root).forEach(function(b){b.onclick=function(){go({type:b.dataset.nav})}})}
 function go(v){destroyPlayer();view=v;try{history.replaceState(null,"","#/"+(v.type==="live"?"live/"+v.id:v.type))}catch(e){}
  /* live view locks the page itself: only the subtitle window scrolls */
  document.documentElement.classList.toggle("livelock",v.type==="live");
  document.body.classList.toggle("livelock",v.type==="live");
  window.scrollTo(0,0);
- if(v.type==="home")renderHome();else if(v.type==="search")renderSearch();else if(v.type==="vocab")renderVocab();else if(v.type==="live")renderLive(v.id)}
+ if(v.type==="home")renderHome();else if(v.type==="search")renderSearch();else if(v.type==="vocab")renderVocab();else if(v.type==="feedback")renderFeedback();else if(v.type==="live")renderLive(v.id)}
 function counts(){var c={live:0,eno:0,podcast:0,lines:0};CAT.forEach(function(x){if(c[x.cat]!=null&&(x.cat!=="live"||x.lineCount>0))c[x.cat]++;c.lines+=x.lineCount});return c}
 function filteredHome(){var q=homeState.q.trim().toLowerCase();
  var list=allItems().filter(function(it){
@@ -577,7 +876,7 @@ function renderVocab(){
    ONLY from getCurrentTime()/bridge infoDelivery while PLAYING. */
 var L=null; /* current live state */
 function pageEnv(){try{var p=window.location.protocol;
- if(p==="https:")return{https:true,preview:false,origin:window.location.origin,label:"正式 HTTPS"};
+ if(p==="https:")return{https:true,preview:false,origin:null,label:"正式 HTTPS"};
  if(p==="http:")return{https:false,preview:false,origin:null,label:"HTTP（本地预览）"};
  return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}catch(e){return{https:false,preview:true,origin:null,label:"Muse 预览沙盒"}}}
 /* iframe_api loader: preloaded at boot, retries across official
@@ -706,25 +1005,28 @@ async function renderLive(id){
     variantIdx:Math.min(3,Math.max(0,+lsGet("ytVariant",0)||0)),hasPlayed:false,errorHandled:false,
     srcKind:null,forceAlt:false,altTried:false,altFailed:false,altExclude:[],altLoading:false,altWatch:null,altBase:null,
     poll:null,progAt:0,dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
- $("#app").innerHTML='<main class="livewrap">'
+ var gr=guessRatio(it);
+ $("#app").innerHTML='<main class="livewrap" style="--vrn:'+gr.toFixed(4)+'">'
  +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">'+icon("back")+'</button>'
  +'<div style="min-width:0"><div class="livetitle">'+esc(it.title)+'</div>'
  +'<div class="meta">'+esc(it.date||"")+(it.members?" · "+esc(it.members):"")+' · '+catLabel(it.cat,it)+'</div></div>'
- +'<button class="iconbtn" id="lvocab" aria-label="生词本" style="margin-left:auto">'+icon("book")+'</button></div>'
- +'<div class="split"><div class="leftcol">'
- +'<div class="playerbox" id="playerbox"></div>'
- +'<div id="phint" class="phint" style="display:none"></div>'
+ +'<button class="iconbtn" id="lfeedback" aria-label="字幕反馈列表" style="margin-left:auto">'+icon("flag")+'</button>'
+ +'<button class="iconbtn" id="lvocab" aria-label="生词本">'+icon("book")+'</button></div>'
+ +'<div class="split'+(gr<0.95?" vport":"")+'"><div class="leftcol">'
+ +'<div class="playerbox" id="playerbox" style="aspect-ratio:'+gr.toFixed(4)+' / 1"></div>'
+ +'<div class="leftctl"><div id="phint" class="phint" style="display:none"></div>'
  +'<div id="pnotice"></div><div id="psrc"></div>'
  +'<div class="modebar" role="tablist">'
  +[["subs","字幕"],["dictation","听写"],["fill","填空"],["chat","聊天"]].map(function(m){
    return '<button class="pill'+(m[0]==="subs"?" on":"")+'" data-mode="'+m[0]+'" role="tab">'+m[1]+'</button>'}).join("")
  +'<button class="pill" id="tglZh" style="flex:1.15 1 0">中文开</button><button class="pill" id="tglRom" style="flex:1.35 1 0">罗马音开</button>'
- +'</div></div>'
+ +'</div></div></div>'
  +'<div id="modebody"><p class="empty">正在加载字幕…</p></div></div></main>'
  +'<button class="followbtn" id="followbtn" style="display:none">回到当前句</button>'
  +bottomBarHTML();
  $("#lback").onclick=function(){saveProgress(true);go({type:"home"})};
  $("#lvocab").onclick=function(){saveProgress(true);go({type:"vocab"})};
+ $("#lfeedback").onclick=function(){saveProgress(true);go({type:"feedback"})};
  $$("[data-mode]").forEach(function(b){b.onclick=function(){setMode(b.dataset.mode)}});
  $("#tglZh").onclick=function(){L.showZh=!L.showZh;this.textContent="中文"+(L.showZh?"开":"关");if(L.mode==="subs"){if(L.follow){renderSubs();scrollToCur(false)}else renderSubsKeep()}};
   $("#tglRom").onclick=function(){L.showRom=!L.showRom;this.textContent="罗马音"+(L.showRom?"开":"关");if(L.mode==="subs"){if(L.follow){renderSubs();scrollToCur(false)}else renderSubsKeep()}};
@@ -741,6 +1043,7 @@ async function renderLive(id){
  if(!L||L.it.id!==id)return;
  var overrides=lsGet("lineEdits."+id,{});
  Object.keys(overrides).forEach(function(k){if(L.lines[+k]){L.lines[+k].ko=overrides[k].ko;L.lines[+k].zh=overrides[k].zh}});
+ L.lines=L.lines.map(function(ln){var c=Object.assign({},ln);c.zhOrig=ln.zh||"";c.zh=applyUserLexZh(ln.ko,ln.zh||"");return c});
  L.cur=findLineAt(L.lines,L.t);
  setMode("subs");updateBottomBar();
  if(L.cur>=0)setTimeout(function(){scrollToCur(false)},60);
@@ -892,21 +1195,23 @@ function altStreamFrom(src,yt){
  if(src.kind==="invidious"){
   return fetchJSON(src.base+"/api/v1/videos/"+yt+
    "?fields=lengthSeconds,hlsUrl,formatStreams",9000).then(function(d){
-   if(d.hlsUrl&&nativeHls())return{url:d.hlsUrl,base:src.base,name:src.name};
+   var ratio=ratioFromFormats(d.formatStreams);
+   if(d.hlsUrl&&nativeHls())return{url:d.hlsUrl,base:src.base,name:src.name,ratio:ratio};
    var u=pickMuxed(d.formatStreams,
     function(x){return parseInt(x.qualityLabel,10)||0},
     function(x){return x.url},
     function(x){return x.url&&(x.container==="mp4"||/mp4/.test(x.type||""))});
-   if(u)return{url:new URL(u,src.base).href,base:src.base,name:src.name};
+   if(u)return{url:new URL(u,src.base).href,base:src.base,name:src.name,ratio:ratio};
    throw new Error(src.name+" no stream")})}
  return fetchJSON(src.base+"/streams/"+yt,9000).then(function(d){
-  if(d.hls&&nativeHls())return{url:d.hls,base:src.base,name:src.name};
+   var ratio=ratioFromFormats(d.videoStreams);
+   if(d.hls&&nativeHls())return{url:d.hls,base:src.base,name:src.name,ratio:ratio};
   var u=pickMuxed(d.videoStreams,
    function(x){return parseInt(x.quality,10)||0},
    function(x){return x.url},
    function(x){return x.url&&!x.videoOnly&&
     (x.format==="MPEG_4"||x.format==="MP4")});
-  if(u)return{url:u,base:src.base,name:src.name};
+   if(u)return{url:u,base:src.base,name:src.name,ratio:ratio};
   throw new Error(src.name+" no stream")})}
 var altDiscoverPromise=null;
 function discoverAltSources(){
@@ -959,6 +1264,46 @@ function renderSrcBar(){
   lsSet("srcPref","alt");L.forceAlt=true;L.altFailed=false;L.altExclude=[];remountPlayer()};
  $("#src-yt").onclick=function(){if(L.srcKind==="yt")return;
   lsSet("srcPref","yt");L.forceAlt=false;remountPlayer()}}
+/* ===== real video aspect ratio -> player container ratio =====
+   A 9:16 Weverse live must not sit in a 16:9 box with black side
+   bars, and a 16:9 video should use the full left column. Sources,
+   in order: cached ratio for this video, a category guess for the
+   first paint (solo/small-member Weverse lives are vertical;
+   EN-O'CLOCK / podcast / full-group are landscape), then the real
+   dimensions from the alt stream metadata, the native <video>
+   metadata, or a lightweight dimension probe of the same public
+   instances the tablet source uses (YouTube's embed API and
+   thumbnails never reveal the true ratio). */
+function guessRatio(it){var c=lsGet("vratio",{}),k=it.yt||it.id;
+ if(c[k]>0)return c[k];
+ if(it.cat==="live"&&it.members&&it.members!=="全员")return 9/16;
+ return 16/9}
+function applyRatio(r,save){if(!L||!(r>0.2&&r<4))return;
+ r=Math.max(0.4,Math.min(2.4,r));L.vratio=r;
+ var wrap=$(".livewrap"),box=$("#playerbox"),split=$(".split");
+ if(wrap)wrap.style.setProperty("--vrn",r.toFixed(4));
+ if(box)box.style.aspectRatio=r.toFixed(4)+" / 1";
+ if(split)split.classList.toggle("vport",r<0.95);
+ if(save){var c=lsGet("vratio",{});c[L.it.yt||L.it.id]=+r.toFixed(4);lsSet("vratio",c)}}
+function ratioFromFormats(list){var best=null;
+ (list||[]).forEach(function(x){var w=x.width,h=x.height;
+  if(!w&&x.resolution){var m=String(x.resolution).match(/(\d+)x(\d+)/);
+   if(m){w=+m[1];h=+m[2]}}
+  if(w>0&&h>0&&(!best||w>best.w))best={w:w,r:w/h}});
+ return best?best.r:null}
+function probeRatio(myL){var yt=myL.it.yt;if(!yt||myL.ratioProbed)return;
+ if(lsGet("vratio",{})[yt]>0)return;
+ myL.ratioProbed=true;var done=false;
+ ALT_SOURCES.filter(function(src,i){return i<7||i===7||i===9}).forEach(function(src){
+  var delay=src.delay!=null?src.delay:(src.kind==="piped"?900:0);
+  setTimeout(function(){if(done||L!==myL)return;
+   var req=src.kind==="invidious"
+    ?fetchJSON(src.base+"/api/v1/videos/"+yt+"?fields=formatStreams",7000)
+      .then(function(d){return ratioFromFormats(d.formatStreams)})
+    :fetchJSON(src.base+"/streams/"+yt,7000)
+      .then(function(d){return ratioFromFormats(d.videoStreams)});
+   req.then(function(r){if(r&&!done&&L===myL){done=true;applyRatio(r,true)}})
+    .catch(function(){})},delay)})}
 function mountPlayer(startSec){
  if(L&&L.it.yt&&(L.forceAlt||(!L.altFailed&&altPreferred()))){
   mountAltPlayer(startSec);return}
@@ -982,6 +1327,7 @@ function mountAltPlayer(startSec,autoplay){
  resolveAltStream(it.yt,L.altExclude).then(function(stream){
   if(L!==myL||!$("#playerbox"))return;
   L.altBase=stream.base;
+  if(stream.ratio)applyRatio(stream.ratio,true);
   var wantPlay=autoplay||L.pendingPlay;
   var seekSec=L.pendingSeek!=null?L.pendingSeek:startSec;
   L.pendingPlay=false;L.pendingSeek=null;
@@ -999,6 +1345,7 @@ function mountAltPlayer(startSec,autoplay){
     stream.name+" 加载太慢，正在自动换下一个平板源…")},16000);
   v.addEventListener("loadedmetadata",function(){
    if(L!==myL)return;v.playbackRate=L.rate;
+   if(v.videoWidth&&v.videoHeight)applyRatio(v.videoWidth/v.videoHeight,true);
    var target=(L.t>1?L.t:seekSec);
    if(target>1){try{v.currentTime=target}catch(e){}}
    updateBottomBar()});
@@ -1041,14 +1388,12 @@ function mountAltPlayer(startSec,autoplay){
 function mountYtPlayer(startSec){
  var box=$("#playerbox"),it=L.it;
  if(it.yt){
-  L.srcKind="yt";renderSrcBar();
+  L.srcKind="yt";renderSrcBar();probeRatio(L);
   var variant=YT_VARIANTS[L.variantIdx]||YT_VARIANTS[0];
   L.errorHandled=false;
   var params=new URLSearchParams({playsinline:"1",enablejsapi:"1",controls:"1",rel:"0",fs:"1",autoplay:"0"});
   if(!variant.minimal){params.set("iv_load_policy","3");params.set("modestbranding","1")}
   if(startSec>0)params.set("start",String(Math.floor(startSec)));
-  if(variant.origin&&L.env.origin){params.set("origin",L.env.origin);
-   try{params.set("widget_referrer",window.location.href)}catch(e){}}
   var iframe=document.createElement("iframe");
   iframe.title=it.title+" 视频";
   /* Sandbox WITHOUT top-navigation/popups: taps inside the embed
@@ -1103,7 +1448,7 @@ function mountYtPlayer(startSec){
  }else if(it.direct){
   box.innerHTML='<video id="directvideo" src="'+esc(it.direct)+'" playsinline controls preload="metadata" aria-label="'+esc(it.title)+' 视频"></video>';
   var v=$("#directvideo");
-  v.addEventListener("loadedmetadata",function(){if(startSec>0)v.currentTime=startSec;updateBottomBar()});
+  v.addEventListener("loadedmetadata",function(){if(v.videoWidth&&v.videoHeight)applyRatio(v.videoWidth/v.videoHeight,true);if(startSec>0)v.currentTime=startSec;updateBottomBar()});
   v.addEventListener("play",function(){L.playing=true;resumeFollow();startPoll();if(L.mode==="subs")scrollToCur(true);updateBottomBar()});
   v.addEventListener("pause",function(){L.playing=false;var t=realTime();if(t!=null){L.t=t;syncSubs(t,true)}updateBottomBar();saveProgress(true)});
   v.addEventListener("error",function(){showNotice("warn","这个音视频直链没加载出来，检查链接或换个网络。字幕照样可以点着学。")});
@@ -2156,7 +2501,7 @@ function compoundParse(w){
    if(!best||score>best.score)best={a:a,b:b,ea:ea,eb:eb,score:score}}}
  return best}
 /* main entry */
-function explainWord(raw,ctx){
+function explainWordInner(raw,ctx){
  ctx=ctx||{};
  var surface=clean2(raw)||String(raw||"").trim();
  var w=surface;
@@ -2314,6 +2659,16 @@ function explainLine(ln){
  var ws=wordsOf(ln.ko);
  return ws.map(function(w,i){
   return explainWord(w,{ko:ln.ko,zh:ln.zh,prev:ws[i-1]||"",next:ws[i+1]||"",index:i,total:ws.length})})}
+/* her corrected translation beats every built-in layer, by surface
+   form or by dictionary form, so the same word reads the same
+   everywhere on the site */
+function explainWord(raw,ctx){
+ var r=explainWordInner(raw,ctx);
+ var u=userLexGet(r.surface)||userLexGet(r.lemma);
+ if(u){if(r.meaning!==u.zh){r.meaning=u.zh;
+   r.grammar="这是你纠正过的译法，已存入词库，以后都按这个译。"+(r.grammar||"")}
+  r.userLex=true}
+ return r}
 
 /* ===== categories + batch import =====
    Category structure: 直播 is one top category; inside it member
@@ -2575,11 +2930,15 @@ function subLineHTML(ln,i){
  +'</div><div class="sidebtns">'
  +(ln.start!=null?[1,0.75].map(function(r){return '<button class="ratebtn'+(L.rate===r?" on":"")+'" data-replay="'+r+'" data-rline="'+i+'" aria-label="以 '+r+' 倍速回放原视频这一句">'+icon("play")+' '+(r===1?"1×":"0.75×")+'</button>'}).join(""):"")
  +'<button class="ratebtn" data-expand="'+i+'" aria-label="展开或收起解析">'+icon(i===L.sel?"chevUp":"chevDown")+'</button>'
+ +(function(){var done=fbList().some(function(f){
+    return String(f.itemId)===String(L.it.id)&&f.line===i});
+   return '<button class="ratebtn reportbtn'+(done?" done":"")+'" data-report="'+i
+   +'" aria-label="报错这一句字幕">'+(done?"已报":"报错")+'</button>'})()
  +'</div></article>'}
 function detailHTML(i){var ln=L.lines[i],a=ln.analysis;
  var notes=lsGet("notes."+L.it.id,{}),studied=lsGet("studied."+L.it.id,[]);
  var h='<div class="detail" data-detail="'+i+'">';
- if(a&&a.tokens)h+='<div>'+a.tokens.map(function(t){return '<span class="tok"><b class="ko">'+esc(t.surface)+'</b><span>'+esc(t.meaning_zh||"")+'</span></span>'}).join("")+'</div>';
+ if(a&&a.tokens)h+='<div>'+a.tokens.map(function(t){var u=userLexGet(t.surface)||userLexGet(t.lemma);return '<span class="tok"><b class="ko">'+esc(t.surface)+'</b><span>'+esc(u?u.zh:(t.meaning_zh||""))+'</span></span>'}).join("")+'</div>';
  else{var explained=explainLine(ln);
   h+='<b>逐词解析</b><div style="margin-top:8px">'+explained.map(function(t){
    return '<span class="tok"><b class="ko">'+esc(t.surface)+'</b><span>'+esc(t.meaning)+
@@ -2611,7 +2970,7 @@ function bindDetail(i){var root=$("#sub-"+i);if(!root)return;
   $("[data-editbox]",root).style.display="none"}});
  $$("[data-saveedit]",root).forEach(function(b){b.onclick=function(e){e.stopPropagation();
   var ko=$("[data-editko]",root).value.trim(),zh=$("[data-editzh]",root).value.trim();
-  if(!ko)return;L.lines[i].ko=ko;L.lines[i].zh=zh;
+  if(!ko)return;L.lines[i].ko=ko;L.lines[i].zh=zh;L.lines[i].zhOrig=zh;
   var ov=lsGet("lineEdits."+L.it.id,{});ov[i]={ko:ko,zh:zh};lsSet("lineEdits."+L.it.id,ov);
   renderSubs();scrollToCur(false)}});
  $$("[data-speakline]",root).forEach(function(b){b.onclick=function(e){e.stopPropagation();speak(L.lines[i].ko)}});
@@ -2648,10 +3007,12 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
  list.addEventListener("click",function(e){
   var wb=e.target.closest("[data-word]"),rb=e.target.closest("[data-replay]"),
       sb=e.target.closest("[data-seek]"),xb=e.target.closest("[data-expand]"),
+      fb2=e.target.closest("[data-report]"),
       art=e.target.closest(".subline");
   if(wb){e.stopPropagation();var p=wb.dataset.word.split(":");openWord(+p[0],+p[1]);return}
   if(rb){e.stopPropagation();replayLine(+rb.dataset.rline,+rb.dataset.replay);return}
   if(xb){e.stopPropagation();var i=+xb.dataset.expand;L.sel=L.sel===i?-1:i;renderSubsKeep();return}
+  if(fb2){e.stopPropagation();openReport(+fb2.dataset.report);return}
   if(sb){e.stopPropagation();var i2=+sb.dataset.seek;L.sel=i2;resumeFollow();seekTo(L.lines[i2].start||0,true);markSel();return}
   if(art&&!e.target.closest(".detail")){var i3=+art.dataset.line;L.sel=i3;resumeFollow();
    if(L.lines[i3].start!=null)seekTo(L.lines[i3].start,true);markSel()}});
@@ -2707,6 +3068,9 @@ function openWord(li,wi){var ln=L.lines[li],ws=wordsOf(ln.ko),surface=ws[wi]||""
    return cleanWord(t.surface)===cleanWord(surface)})[0]||ln.analysis.tokens[wi]||null}
  var ex=tok?{lemma:tok.lemma||surface,pos:tok.pos||"",meaning:tok.meaning_zh||"",grammar:tok.grammar||""}
   :explainWord(surface,{ko:ln.ko,zh:ln.zh,prev:ws[wi-1]||"",next:ws[wi+1]||"",index:wi,total:ws.length});
+ var ulex=userLexGet(surface)||userLexGet(ex.lemma);
+ if(ulex&&ex.meaning!==ulex.zh){ex.meaning=ulex.zh;
+  ex.grammar="这是你纠正过的译法，已存入词库，以后都按这个译。"+(ex.grammar||"")}
  var mask=document.createElement("div");mask.className="sheetmask";
  mask.innerHTML='<div class="sheet" role="dialog" aria-label="查词">'
  +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div>'
@@ -2845,7 +3209,7 @@ function chatAnswer(q){var ln=L.cur>=0?L.lines[L.cur]:(L.sel>=0?L.lines[L.sel]:L
   return "用当前句的词「"+w+"」（"+romanize(w)+"）练：\n· "+ln.ko+"\n把主语或时间词换掉再说一遍，比如加上 오늘（今天）/ 내일（明天）/ 지금（现在）开头。\n写好发给我，我帮你对照原句看。"}
  if(/翻译|意思|中文/.test(q))return ln.ko+"\n→ "+(ln.zh||"这一句还没有中文翻译。");
  if(/生词|单词|词/.test(q)){
-  if(a&&a.tokens)return a.tokens.map(function(t){return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+t.meaning_zh}).join("\n");
+  if(a&&a.tokens)return a.tokens.map(function(t){var u=userLexGet(t.surface)||userLexGet(t.lemma);return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+(u?u.zh:t.meaning_zh)}).join("\n");
   return explainLine(ln).map(function(t){
    return "· "+t.surface+"（"+(t.lemma||"")+"，"+(t.pos||"")+"）"+t.meaning}).join("\n")
    +"\n点任意一个词可以加进生词本。"}
@@ -2875,6 +3239,7 @@ function renderChat(){var body=$("#modebody");
  if(m)go({type:"live",id:isNaN(+m[1])?decodeURIComponent(m[1]):+m[1]});
  else if(h.indexOf("#/search")===0)go({type:"search"});
  else if(h.indexOf("#/vocab")===0)go({type:"vocab"});
+ else if(h.indexOf("#/feedback")===0)go({type:"feedback"});
  else go({type:"home"})})();
 </script>
 </body>
