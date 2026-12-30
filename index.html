@@ -58,25 +58,23 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .livetitle{font-size:17px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .split{flex:1;min-height:0;display:flex;flex-direction:column}
 .leftcol{flex:none;min-width:0}
-.playerbox{position:relative;width:min(100%,calc((100dvh - 430px)*16/9));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
+.playerbox{position:relative;width:min(100%,calc((100dvh - 400px)*16/9));min-width:min(100%,300px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;box-shadow:0 16px 44px rgba(20,20,20,.14)}
 .playerbox iframe,.playerbox video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .noplayer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#e9f3f0,#fff);padding:24px;text-align:center}
 .notice{border-radius:20px;padding:12px 14px;margin:8px 0 2px;line-height:1.6;font-size:14px;max-height:24dvh;overflow-y:auto;overscroll-behavior:contain}
 .notice.warn{background:#fff4e0;color:#7a5200}
 .notice.info{background:#e9f3f0;color:#0b5a4e}
 .notice a{color:inherit;font-weight:800}
-.diag{font-size:11px;color:var(--dim);margin:6px 2px 0;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modebar{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding:8px 2px;scrollbar-width:none}.modebar::-webkit-scrollbar{display:none}
-.modebar .pill{flex:none;padding:7px 14px}
+.modebar{display:flex;gap:6px;flex-wrap:nowrap;width:min(100%,660px);margin:0 auto;padding:8px 0;scrollbar-width:none}
+.modebar .pill{flex:1 1 0;min-width:0;justify-content:center;padding:7px 2px;font-size:14px}
 #modebody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #modebody>.panel{margin:6px 0;flex:none}
 #modebody>.empty{flex:none}
-#sublist{position:relative;flex:1 1 auto;min-height:110px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:24px;padding:6px;scrollbar-width:thin;scrollbar-color:rgba(22,22,22,.25) transparent}
+#sublist{position:relative;flex:1 1 auto;min-height:140px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:24px;padding:6px;scrollbar-width:thin;scrollbar-color:rgba(22,22,22,.25) transparent}
 #sublist::-webkit-scrollbar{width:5px}
 #sublist::-webkit-scrollbar-thumb{background:rgba(22,22,22,.22);border-radius:99px}
 .subspacer{height:calc(100% - 96px);min-height:40px;pointer-events:none}
-.subhint{flex:none;text-align:center;font-size:12px;color:var(--dim);padding:6px 4px 2px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.subline{position:relative;display:flex;gap:10px;border-radius:18px;border:1px solid transparent;padding:12px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 96px}
+.subline{position:relative;display:flex;gap:10px;border-radius:18px;border:1px solid transparent;padding:12px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 124px}
 .subline:hover{background:var(--surface)}
 .subline.sel{border-color:rgba(0,0,0,.25);background:#f1f1ec}
 .subline.playing{border-color:rgba(14,124,107,.5);background:#e9f3f0;box-shadow:0 10px 30px rgba(20,20,20,.08)}
@@ -141,6 +139,69 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
  .ctrl{width:40px;height:40px}.ctrl.main{width:46px;height:46px}
  .followbtn{bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 }
+
+/* ===== liquid glass ===== */
+html{background:#edf3f1}
+body{background:#edf3f1}
+body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;background:
+ radial-gradient(42% 34% at 10% 6%,rgba(94,234,212,.52),transparent 70%),
+ radial-gradient(46% 38% at 90% 2%,rgba(196,181,253,.58),transparent 70%),
+ radial-gradient(50% 42% at 94% 90%,rgba(251,207,232,.52),transparent 70%),
+ radial-gradient(48% 40% at 4% 98%,rgba(147,197,253,.46),transparent 70%),
+ linear-gradient(160deg,#f2fbf7,#f6f4ff 52%,#fff6f0)}
+.panel,.card,.hero,.searchbar,.flash,.vocabrow,.iconbtn,.pill,.opt,.chatmsg.tutor{
+ background:rgba(255,255,255,.52);border-color:rgba(255,255,255,.68);
+ -webkit-backdrop-filter:blur(18px) saturate(165%);backdrop-filter:blur(18px) saturate(165%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.3),0 16px 40px rgba(31,41,55,.09)}
+.pill.on,.pill.dark,.bigbtn,.followbtn,.glassnav button.on,.rateseg button.on,.ratebtn.on,.opt.picked,.chatmsg.me,.ctrl.main{
+ background:linear-gradient(180deg,#3d3d44,#101013);color:#fff;border-color:rgba(255,255,255,.28);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -8px 16px rgba(255,255,255,.06),0 12px 28px rgba(17,17,19,.28)}
+.playerbox{border-radius:28px;border:1px solid rgba(255,255,255,.72);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 24px 54px rgba(31,41,55,.22)}
+#sublist{background:rgba(255,255,255,.4);border-color:rgba(255,255,255,.7);border-radius:28px;
+ -webkit-backdrop-filter:blur(22px) saturate(175%);backdrop-filter:blur(22px) saturate(175%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.3),0 18px 44px rgba(31,41,55,.1)}
+.subline:hover{background:rgba(255,255,255,.5)}
+.subline.sel{background:rgba(255,255,255,.62);border-color:rgba(255,255,255,.8)}
+.subline.playing{background:linear-gradient(135deg,rgba(204,251,241,.82),rgba(255,255,255,.52));
+ border-color:rgba(45,212,191,.5);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 12px 30px rgba(13,148,136,.14)}
+.bottombar .inner,.glassnav .inner{background:rgba(255,255,255,.52);border-color:rgba(255,255,255,.72);
+ -webkit-backdrop-filter:blur(26px) saturate(185%);backdrop-filter:blur(26px) saturate(185%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(255,255,255,.32),0 22px 52px rgba(31,41,55,.18)}
+.ctrl{background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.75);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 20px rgba(31,41,55,.1)}
+.ctrl.on{background:rgba(204,251,241,.75);border-color:rgba(45,212,191,.55);color:var(--accent2)}
+.rateseg{background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.65);
+ box-shadow:inset 0 1px 3px rgba(31,41,55,.08),inset 0 1px 0 rgba(255,255,255,.8)}
+.ratebtn{display:inline-flex;align-items:center;justify-content:center;gap:4px;
+ background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.7);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.seek .track{background:rgba(15,23,42,.13);box-shadow:inset 0 1px 2px rgba(15,23,42,.12)}
+.seek .fill{background:linear-gradient(90deg,#14b8a6,#38bdf8)}
+.field{background:rgba(255,255,255,.55);border-color:rgba(255,255,255,.75);
+ box-shadow:inset 0 1px 3px rgba(31,41,55,.05)}
+.field:focus{border-color:rgba(20,184,166,.55);box-shadow:0 0 0 4px rgba(45,212,191,.2)}
+.sheet{background:rgba(255,255,255,.78);border-top:1px solid rgba(255,255,255,.85);
+ -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.98),0 -18px 52px rgba(31,41,55,.2)}
+.tok,.tag{background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.7)}
+.tag.gray{background:rgba(255,255,255,.45)}
+.notice{-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);
+ border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.notice.warn{background:rgba(255,243,214,.72)}
+.notice.info{background:rgba(204,251,241,.66)}
+.noplayer{background:linear-gradient(135deg,rgba(204,251,241,.9),rgba(237,233,254,.9))}
+.opt.right{background:rgba(204,251,241,.75)}
+.opt.wrong{background:rgba(254,226,226,.78)}
+.ic{display:block;flex:none}
+.pill .ic,.bigbtn .ic{width:15px;height:15px}
+.iconbtn .ic{width:19px;height:19px}
+.ctrl .ic{width:21px;height:21px}
+.ctrl.main .ic{width:25px;height:25px}
+.ratebtn .ic{width:11px;height:11px}
+.searchbar .ic{width:18px;height:18px;color:var(--dim)}
+@media(max-width:640px){.modebar .pill{font-size:13px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -175,6 +236,23 @@ var $=function(s,r){return (r||document).querySelector(s)};
 var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function fmt(s){if(s==null||isNaN(s))return"--:--";s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")}
+/* clean rounded-line SVG icons (Neat Icons media style), no emoji controls */
+var ICONS={
+ play:'<path d="M9 6.4v11.2c0 .9 1 1.5 1.8 1l8.1-5.6c.7-.5.7-1.5 0-2L10.8 5.4C10 4.9 9 5.5 9 6.4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+ pause:'<rect x="6.8" y="5.2" width="3.5" height="13.6" rx="1.75" fill="currentColor"/><rect x="13.7" y="5.2" width="3.5" height="13.6" rx="1.75" fill="currentColor"/>',
+ prev:'<rect x="5.2" y="5.2" width="2.7" height="13.6" rx="1.35" fill="currentColor"/><path d="M19.2 6.6v10.8c0 .9-1 1.5-1.8 1L9.6 13c-.7-.5-.7-1.5 0-2l7.8-5.4c.8-.5 1.8.1 1.8 1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+ next:'<rect x="16.1" y="5.2" width="2.7" height="13.6" rx="1.35" fill="currentColor"/><path d="M4.8 6.6v10.8c0 .9 1 1.5 1.8 1L14.4 13c.7-.5.7-1.5 0-2L6.6 5.6c-.8-.5-1.8.1-1.8 1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+ loop:'<path d="M17 2.8l3.2 3.2L17 9.2M20.2 6H8a4 4 0 0 0-4 4v1M7 21.2L3.8 18 7 14.8M3.8 18H16a4 4 0 0 0 4-4v-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+ speaker:'<path d="M4 9.6v4.8h3.4L13 19V5L7.4 9.6H4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M15.8 9.2a4 4 0 0 1 0 5.6M18.4 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+ book:'<path d="M12 6.2C10.2 4.6 7.8 4.2 5 4.2v13.6c2.8 0 5.2.4 7 2 1.8-1.6 4.2-2 7-2V4.2c-2.8 0-5.2.4-7 2zM12 6.2v13.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+ search:'<circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.8 15.8L20.4 20.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+ star:'<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8L12 3.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+ back:'<path d="M20 12H5M10.5 6.5L5 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+ close:'<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+ chevUp:'<path d="M5.5 15L12 8.5 18.5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+ chevDown:'<path d="M5.5 9L12 15.5 18.5 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+};
+function icon(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(ICONS[n]||"")+'</svg>'}
 function wordsOf(k){return String(k||"").split(/\s+/).filter(Boolean)}
 function cleanWord(w){return w.replace(/[.,!?~…"'"'“”‘’()]/g,"")}
 function speak(text,rate){try{var u=new SpeechSynthesisUtterance(text);u.lang="ko-KR";u.rate=rate||0.92;var v=speechSynthesis.getVoices().find(function(x){return x.lang.indexOf("ko")===0});if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
@@ -269,13 +347,13 @@ function renderHome(){
  $("#app").innerHTML='<main class="wrap">'
  +'<p class="eyebrow ko">라이브로 배우는 한국어</p><h1>看直播，学韩语</h1>'
  +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'
- +'<div class="searchbar"><span aria-hidden="true">🔍</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
+ +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
  +'<div class="chips">'+MEMBERS.map(function(m){return '<button class="pill'+(homeState.member===m?" on":"")+'" data-member="'+esc(m)+'">'+esc(m)+'</button>'}).join("")+'</div>'
  +(hero&&homeState.member==="全部"&&!homeState.q?'<button class="hero" data-open="'+esc(hero.item.id)+'">'+thumbHTML(hero.item)
    +'<span class="hbody"><span class="tag" style="align-self:flex-start">'+hero.label+'</span><span class="ht">'+esc(hero.item.title)+'</span>'
    +'<span class="meta">'+esc(hero.item.date||"")+(hero.item.members?" · "+esc(hero.item.members):"")+" · "+catLabel(hero.item.cat)
    +(hero.item.lineCount?" · "+hero.item.lineCount+" 句字幕":"")+(hero.prog>5?" · 学到 "+fmt(hero.prog):"")+'</span>'
-   +'<span class="pill dark" style="align-self:flex-start">▶ '+(hero.label==="最近播放"?"继续学":"开始学")+'</span></span></button>':"")
+   +'<span class="pill dark" style="align-self:flex-start">'+icon("play")+' '+(hero.label==="最近播放"?"继续学":"开始学")+'</span></span></button>':"")
  +(prac.length?'<section class="panel"><h2>我的练习</h2><p class="sub">你粘贴链接加进来的视频，存在这台设备的浏览器里。</p><div class="grid" style="margin-top:12px">'
    +prac.map(function(p){return cardHTML(findItem(p.id))}).join("")+'</div></section>':"")
  +'<p class="sub" style="margin:6px 2px 12px">'+list.length+' 条</p>'
@@ -312,7 +390,7 @@ function renderSearch(){
  +'<p id="perr" role="alert" style="color:var(--coral);font-weight:700"></p>'
  +'<button class="bigbtn" id="pgo">打开这个视频</button></section>'
  +'<div class="chips">'+["성훈 라이브","정원 라이브","EN-O'CLOCK","반기결산","朴成训","梁祯元","全员"].map(function(k){return '<button class="pill" data-kw="'+esc(k)+'">'+esc(k)+'</button>'}).join("")+'</div>'
- +'<div class="searchbar"><span aria-hidden="true">🔍</span><input id="sq" aria-label="在直播库里搜" placeholder="搜直播库：标题、成员、日期…"></div>'
+ +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="sq" aria-label="在直播库里搜" placeholder="搜直播库：标题、成员、日期…"></div>'
  +'<div id="sres"></div></main>'+navHTML("search");
  bindNav(document);
  $("#pgo").onclick=function(){var r=addPractice($("#purl").value,$("#ptitle").value.trim());
@@ -336,7 +414,7 @@ function renderVocab(){
   if(q&&(v.word+" "+(v.meaning||"")+" "+(v.lemma||"")).toLowerCase().indexOf(q)<0)return false;return true});
  var card=list[Math.min(vocabState.idx,Math.max(list.length-1,0))];
  $("#app").innerHTML='<main class="wrap" style="max-width:820px">'
- +'<div class="backrow"><button class="iconbtn" id="vback" aria-label="返回直播库">←</button><div><div class="livetitle">生词本</div>'
+ +'<div class="backrow"><button class="iconbtn" id="vback" aria-label="返回直播库">'+icon("back")+'</button><div><div class="livetitle">生词本</div>'
  +'<div class="meta">共 '+vocab.length+' 个 · 已掌握 '+vocab.filter(function(v){return v.mastered}).length+' 个 · 存在这台设备浏览器里</div></div></div>'
  /* glossary on top */
  +'<section class="panel" style="margin-top:4px"><h2>人名词表</h2><p class="sub">把常听错的人名记在这里。查词和聊天时会对照这张表。</p>'
@@ -353,7 +431,7 @@ function renderVocab(){
  +'<p id="gerr" role="alert" style="color:var(--coral);font-weight:700"></p>'
  +'<button class="pill dark" id="gadd">添加名字</button></section>'
  /* vocab */
- +'<div class="searchbar"><span aria-hidden="true">🔍</span><input id="vq" aria-label="搜生词" placeholder="搜生词…" value="'+esc(vocabState.q)+'"></div>'
+ +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="vq" aria-label="搜生词" placeholder="搜生词…" value="'+esc(vocabState.q)+'"></div>'
  +'<div class="chips">'+[["all","全部"],["learning","学习中"],["mastered","已掌握"]].map(function(f){return '<button class="pill'+(vocabState.filter===f[0]?" on":"")+'" data-vf="'+f[0]+'">'+f[1]+'</button>'}).join("")
  +'<button class="pill'+(vocabState.cards?" on":"")+'" id="vcards">'+(vocabState.cards?"列表模式":"闪卡模式")+'</button></div>'
  +(vocabState.cards&&card?'<div class="flash"><p class="meta">'+(Math.min(vocabState.idx,list.length-1)+1)+' / '+list.length+'</p>'
@@ -364,7 +442,7 @@ function renderVocab(){
     :'<p class="sub" style="margin:16px 0">点「翻面」看意思</p>')
    +'<div class="row" style="justify-content:center;margin-top:16px"><button class="pill" id="vprev">上一张</button>'
    +'<button class="pill dark" id="vflip">'+(vocabState.flipped?"盖住":"翻面")+'</button>'
-   +'<button class="pill" id="vspeak">🔊 朗读</button><button class="pill" id="vnext">下一张</button></div></div>'
+   +'<button class="pill" id="vspeak">'+icon("speaker")+'朗读</button><button class="pill" id="vnext">下一张</button></div></div>'
   :list.length?list.map(function(v){var i=vocab.indexOf(v);return '<div class="vocabrow"><div style="flex:1;min-width:0">'
    +'<span class="ko" style="font-size:20px;font-weight:800">'+esc(v.word)+'</span> <span class="meta">'+esc(romanize(cleanWord(v.word)))
    +(v.lemma&&v.lemma!==v.word?' · '+esc(v.lemma):"")+(v.pos?' · '+esc(v.pos):"")+'</span>'
@@ -372,7 +450,7 @@ function renderVocab(){
    +(v.grammar?'<div class="sub">'+esc(v.grammar)+'</div>':"")
    +(v.example?'<div class="ko meta">原句：'+esc(v.example)+(v.liveTitle?'（'+esc(v.liveTitle)+'）':"")+'</div>':"")
    +'</div><div style="display:flex;flex-direction:column;gap:6px">'
-   +'<button class="pill" data-vspeak="'+i+'">🔊</button>'
+   +'<button class="pill" data-vspeak="'+i+'" aria-label="朗读">'+icon("speaker")+'</button>'
    +'<button class="pill'+(v.mastered?" on":"")+'" data-vmaster="'+i+'">'+(v.mastered?"已掌握 ✓":"标记掌握")+'</button>'
    +'<button class="pill" data-vdel="'+i+'" style="color:var(--coral)">删除</button></div></div>'}).join("")
   :'<div class="empty"><b style="color:var(--text)">这里还没有生词</b><br>去直播字幕里点一个词，加入生词本就会出现在这里</div>')
@@ -457,17 +535,17 @@ async function renderLive(id){
     replayEnd:null,pendingSeek:null,pendingPlay:false,env:pageEnv(),showZh:true,showRom:true,
     poll:null,progAt:0,dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
  $("#app").innerHTML='<main class="livewrap">'
- +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">←</button>'
+ +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">'+icon("back")+'</button>'
  +'<div style="min-width:0"><div class="livetitle">'+esc(it.title)+'</div>'
  +'<div class="meta">'+esc(it.date||"")+(it.members?" · "+esc(it.members):"")+' · '+catLabel(it.cat)+'</div></div>'
- +'<button class="iconbtn" id="lvocab" aria-label="生词本" style="margin-left:auto">📖</button></div>'
+ +'<button class="iconbtn" id="lvocab" aria-label="生词本" style="margin-left:auto">'+icon("book")+'</button></div>'
  +'<div class="split"><div class="leftcol">'
  +'<div class="playerbox" id="playerbox"></div>'
- +'<div id="pnotice"></div><p class="diag" id="diag"></p>'
+ +'<div id="pnotice"></div>'
  +'<div class="modebar" role="tablist">'
  +[["subs","字幕"],["dictation","听写"],["fill","填空"],["chat","聊天"]].map(function(m){
    return '<button class="pill'+(m[0]==="subs"?" on":"")+'" data-mode="'+m[0]+'" role="tab">'+m[1]+'</button>'}).join("")
- +'<button class="pill" id="tglZh">中文 开</button><button class="pill" id="tglRom">罗马音 开</button>'
+ +'<button class="pill" id="tglZh" style="flex:1.15 1 0">中文开</button><button class="pill" id="tglRom" style="flex:1.35 1 0">罗马音开</button>'
  +'</div></div>'
  +'<div id="modebody"><p class="empty">正在加载字幕…</p></div></div></main>'
  +'<button class="followbtn" id="followbtn" style="display:none">回到当前句</button>'
@@ -475,8 +553,8 @@ async function renderLive(id){
  $("#lback").onclick=function(){saveProgress(true);go({type:"home"})};
  $("#lvocab").onclick=function(){saveProgress(true);go({type:"vocab"})};
  $$("[data-mode]").forEach(function(b){b.onclick=function(){setMode(b.dataset.mode)}});
- $("#tglZh").onclick=function(){L.showZh=!L.showZh;this.textContent="中文 "+(L.showZh?"开":"关");if(L.mode==="subs"){renderSubs();scrollToCur(false)}};
-  $("#tglRom").onclick=function(){L.showRom=!L.showRom;this.textContent="罗马音 "+(L.showRom?"开":"关");if(L.mode==="subs"){renderSubs();scrollToCur(false)}};
+ $("#tglZh").onclick=function(){L.showZh=!L.showZh;this.textContent="中文"+(L.showZh?"开":"关");if(L.mode==="subs"){if(L.follow){renderSubs();scrollToCur(false)}else renderSubsKeep()}};
+  $("#tglRom").onclick=function(){L.showRom=!L.showRom;this.textContent="罗马音"+(L.showRom?"开":"关");if(L.mode==="subs"){if(L.follow){renderSubs();scrollToCur(false)}else renderSubsKeep()}};
  $("#followbtn").onclick=function(){L.follow=true;this.style.display="none";scrollToCur(true)};
  bindBottomBar();
  mountPlayer(startSec);
@@ -490,7 +568,7 @@ async function renderLive(id){
  var overrides=lsGet("lineEdits."+id,{});
  Object.keys(overrides).forEach(function(k){if(L.lines[+k]){L.lines[+k].ko=overrides[k].ko;L.lines[+k].zh=overrides[k].zh}});
  L.cur=findLineAt(L.lines,L.t);
- setMode("subs");updateBottomBar();updateDiag();
+ setMode("subs");updateBottomBar();
  if(L.cur>=0)setTimeout(function(){scrollToCur(false)},60);
 }
 function bottomBarHTML(){
@@ -500,10 +578,10 @@ function bottomBarHTML(){
  +'<button class="seek" id="b-seek" aria-label="播放进度，点按跳转"><span class="track"><span class="fill" id="b-fill" style="width:0%"></span></span></button>'
  +'<button class="ratebtn" id="b-fwd" aria-label="快进10秒">+10s</button>'
  +'<span class="t" id="bt-dur" style="color:var(--dim)">--:--</span></div>'
- +'<div class="ctrlrow"><button class="ctrl" id="b-prev" aria-label="上一句字幕">⏮</button>'
- +'<button class="ctrl" id="b-loop" aria-label="单句循环" aria-pressed="false">🔁</button>'
- +'<button class="ctrl main" id="b-play" aria-label="播放或暂停">▶</button>'
- +'<button class="ctrl" id="b-next" aria-label="下一句字幕">⏭</button>'
+ +'<div class="ctrlrow"><button class="ctrl" id="b-prev" aria-label="上一句字幕">'+icon("prev")+'</button>'
+ +'<button class="ctrl" id="b-loop" aria-label="单句循环" aria-pressed="false">'+icon("loop")+'</button>'
+ +'<button class="ctrl main" id="b-play" aria-label="播放或暂停">'+icon("play")+'</button>'
+ +'<button class="ctrl" id="b-next" aria-label="下一句字幕">'+icon("next")+'</button>'
  +'<span class="rateseg" role="group" aria-label="播放语速"><button data-rate="1" class="on">1×</button><button data-rate="0.75">0.75×</button></span>'
  +'</div><p id="b-loopmsg" class="ko" style="display:none;text-align:center;font-size:12px;color:var(--accent2);margin:4px 0 0"></p>'
  +'</div></div>'}
@@ -514,7 +592,7 @@ function updateBottomBar(){if(!L)return;var d=durEst();
  var cur=$("#bt-cur"),dur=$("#bt-dur"),fill=$("#b-fill"),play=$("#b-play");
  if(cur)cur.textContent=fmt(L.t);if(dur)dur.textContent=d?fmt(d):"--:--";
  if(fill)fill.style.width=(d?Math.min(100,L.t/d*100):0)+"%";
- if(play)play.textContent=L.playing?"⏸":"▶";
+ if(play){var ps=L.playing?"pause":"play";if(play.dataset.icon!==ps){play.dataset.icon=ps;play.innerHTML=icon(ps)}}
  $$(".rateseg [data-rate]").forEach(function(b){b.classList.toggle("on",+b.dataset.rate===L.rate)});
  var loop=$("#b-loop");if(loop){loop.classList.toggle("on",L.loop);loop.setAttribute("aria-pressed",L.loop)}
  var msg=$("#b-loopmsg");if(msg){var show=L.loop&&L.cur>=0&&L.lines[L.cur];
@@ -540,7 +618,7 @@ function realTime(){if(!L)return null;
  if(L.player&&L.ready){try{return L.player.getCurrentTime()}catch(e){return null}}
  var v=$("#directvideo");if(v&&!isNaN(v.currentTime))return v.currentTime;
  return null}
-function seekTo(sec,play){if(!L)return;sec=Math.max(0,sec);L.replayEnd=null;
+function seekTo(sec,play){if(!L)return;sec=Math.max(0,sec);L.replayEnd=null;resumeFollow();
  if(L.player&&L.ready){try{L.player.seekTo(sec,true);if(play)L.player.playVideo()}catch(e){}}
  else if(L.it.yt){L.pendingSeek=sec;L.pendingPlay=!!play;showPendingNotice()}
  var v=$("#directvideo");if(v){v.currentTime=sec;if(play)v.play()}
@@ -570,37 +648,38 @@ function mountPlayer(startSec){
   iframe.src="https://www.youtube-nocookie.com/embed/"+it.yt+"?"+params.toString();
   box.appendChild(iframe);
   var myL=L;
-  loadYtApi().then(function(YT){if(L!==myL)return;L.api=true;updateDiag();
+  loadYtApi().then(function(YT){if(L!==myL)return;L.api=true;
    L.player=new YT.Player(iframe,{host:"https://www.youtube-nocookie.com",events:{
     onReady:function(e){if(L!==myL)return;L.ready=true;L.player=e.target;
      try{e.target.setPlaybackRate(L.rate)}catch(err){}
      if(L.pendingSeek!=null){try{e.target.seekTo(L.pendingSeek,true);if(L.pendingPlay)e.target.playVideo()}catch(err){}
       L.pendingSeek=null;L.pendingPlay=false}
-     clearNotice();updateDiag();updateBottomBar()},
+     clearNotice();updateBottomBar()},
     onStateChange:function(e){if(L!==myL)return;onYtState(e.data)},
-    onError:function(e){if(L!==myL)return;L.error=e.data;showErrorNotice();updateDiag()}
+    onError:function(e){if(L!==myL)return;L.error=e.data;showErrorNotice();}
    }});
-  }).catch(function(){if(L!==myL)return;L.apiFail=true;showApiFailNotice();updateDiag()});
+  }).catch(function(){if(L!==myL)return;L.apiFail=true;showApiFailNotice();});
   /* if API never connects in preview, say so explicitly */
   setTimeout(function(){if(L===myL&&!L.ready&&!L.error)showPendingNotice()},9000);
  }else if(it.direct){
   box.innerHTML='<video id="directvideo" src="'+esc(it.direct)+'" playsinline controls preload="metadata" aria-label="'+esc(it.title)+' 视频"></video>';
   var v=$("#directvideo");
   v.addEventListener("loadedmetadata",function(){if(startSec>0)v.currentTime=startSec;updateBottomBar()});
-  v.addEventListener("play",function(){L.playing=true;startPoll();updateBottomBar()});
+  v.addEventListener("play",function(){L.playing=true;resumeFollow();startPoll();if(L.mode==="subs")scrollToCur(true);updateBottomBar()});
   v.addEventListener("pause",function(){L.playing=false;var t=realTime();if(t!=null){L.t=t;syncSubs(t,true)}updateBottomBar();saveProgress(true)});
   v.addEventListener("error",function(){showNotice("warn","这个音视频直链没加载出来，检查链接或换个网络。字幕照样可以点着学。")});
  }else{
   box.innerHTML='<div class="noplayer"><p class="ko" style="font-size:24px;font-weight:800;color:var(--accent2);margin:0">라이브 한국어 연습</p>'
   +'<p class="sub">'+esc(it.note||"这一条没有可嵌入的视频，字幕照样一行一行学。")+'</p></div>';
  }
- updateDiag();
+ 
 }
 function onYtState(s){L.state=s;
- if(s===1){L.playing=true;clearNotice();startPoll()}
+ if(s===1){L.playing=true;clearNotice();resumeFollow();startPoll();
+  var t0=realTime();if(t0!=null){L.t=t0;syncSubs(t0,true)}if(L.mode==="subs")scrollToCur(true)}
  else{L.playing=false;if(L.poll){clearInterval(L.poll);L.poll=null}
   var t=realTime();if(t!=null){L.t=t;syncSubs(t,true)}saveProgress(true)}
- updateBottomBar();updateDiag()}
+ updateBottomBar();}
 function startPoll(){if(L.poll)clearInterval(L.poll);
  L.poll=setInterval(function(){if(!L||!L.playing)return;
   var t=realTime();if(t==null)return;L.t=t;
@@ -614,30 +693,44 @@ function syncSubs(t,force){if(!L||!L.lines.length)return;
  var i=findLineAt(L.lines,t);
  var end=i>=0?lineEnd(L.lines,i):0;
  var w=i>=0&&t<end+0.4?curWordIdx(L.lines[i],end,t):-1;
- if(i===L.cur&&w===L.curWord&&!force)return;
+ if(i===L.cur&&w===L.curWord&&!force){
+  /* self-heal: while following, current line must stay pinned to the
+     top of the subtitle window (layout shifts must not strand it) */
+  if(L.follow&&L.playing&&L.mode==="subs"&&i>=0&&Date.now()>=progScrollUntil){
+   var list0=$("#sublist"),el0=$("#sub-"+i);
+   if(list0&&el0&&Math.abs(list0.scrollTop-Math.max(0,el0.offsetTop-6))>12)scrollToCur(true)}
+  return}
  var lineChanged=i!==L.cur;L.cur=i;L.curWord=w;
  if(L.mode!=="subs")return;
  $$(".subline.playing").forEach(function(el){el.classList.remove("playing");
   $$(".word.cur",el).forEach(function(x){x.classList.remove("cur")})});
  if(i>=0){var el=$("#sub-"+i);if(el){el.classList.add("playing");
    var wb=$$(".word",el)[w];if(wb)wb.classList.add("cur");
-   if(lineChanged&&L.follow&&(L.playing||force))scrollToCur(true)}}
+   if(lineChanged&&L.follow)scrollToCur(true)}}
  updateBottomBar()}
-var progScrollAt=0;
+/* Programmatic scrolling is flagged for its whole duration (smooth
+   animation + settle). It never pauses following: only an explicit
+   manual drag of the subtitle window does (see renderSubs). */
+var progScrollUntil=0;
 function resumeFollow(){if(!L)return;L.follow=true;var fb=$("#followbtn");if(fb)fb.style.display="none"}
+function pauseFollow(){if(!L||!L.follow||!L.playing)return;L.follow=false;
+ var fb=$("#followbtn");if(fb)fb.style.display="block"}
 function scrollToCur(smooth){if(!L||L.cur<0)return;var el=$("#sub-"+L.cur);if(!el)return;
- progScrollAt=Date.now();
  var list=$("#sublist");
  if(!list)return; /* never scrollIntoView: that drags the whole page */
  var top=Math.max(0,el.offsetTop-6),dist=Math.abs(list.scrollTop-top);
  var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+ progScrollUntil=Date.now()+(smooth&&!reduce?1200:450);
  if(smooth&&!reduce&&dist<list.clientHeight*1.6){
   list.scrollTo({top:top,behavior:"smooth"})}
- else{list.scrollTop=top;
-  /* far jump: off-screen lines use estimated heights, re-align once rendered */
-  var myL=L,fix=function(){if(L!==myL||!list.isConnected)return;
-   var e2=$("#sub-"+L.cur);if(e2)list.scrollTop=Math.max(0,e2.offsetTop-6)};
-  requestAnimationFrame(fix);setTimeout(fix,90)}}
+ else list.scrollTop=top;
+ /* off-screen lines use estimated heights: re-align once rendered,
+    but only while still following (a manual drag cancels this) */
+ var myL=L,myCur=L.cur,fix=function(){if(L!==myL||L.cur!==myCur||!L.follow||L.mode!=="subs"||!list.isConnected)return;
+  var e2=$("#sub-"+L.cur);if(!e2)return;
+  var t2=Math.max(0,e2.offsetTop-6);
+  if(Math.abs(list.scrollTop-t2)>8){progScrollUntil=Date.now()+450;list.scrollTop=t2}};
+ requestAnimationFrame(fix);setTimeout(fix,120);setTimeout(fix,700)}
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
  var r=$("#pretry");if(r)r.onclick=function(){if(!L)return;
@@ -655,15 +748,10 @@ function showApiFailNotice(){if(!L||L.ready)return;
 function showErrorNotice(){var code=L.error;
  var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密",101:"这个视频禁止在其他网站内嵌播放",150:"这个视频禁止在其他网站内嵌播放",153:"播放器配置被平台拒绝"}[code]||"播放器报错";
  showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。"+extLink())}
-function updateDiag(){var d=$("#diag");if(!d||!L)return;
- var states={"-1":"未开始",0:"已结束",1:"播放中",2:"已暂停",3:"缓冲中",5:"已载入"};
- d.textContent="环境："+L.env.label+" · IFrame API："+(L.api?"已加载":L.apiFail?"加载失败":"加载中")
-  +" · onReady："+(L.ready?"已触发":"未触发")+" · 状态："+(states[L.state]||L.state)
-  +(L.error!=null?" · onError："+L.error:"")+(L.it.yt?" · 视频 ID："+L.it.yt:"")}
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
  $$("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
- if(m==="subs"){renderSubs();scrollToCur(false)}else if(m==="dictation")renderDictation();
+ if(m==="subs"){resumeFollow();renderSubs();scrollToCur(false)}else if(m==="dictation")renderDictation();
  else if(m==="fill")renderFill();else renderChat()}
 function markSel(){$$(".subline").forEach(function(el,i){el.classList.toggle("sel",i===L.sel);
  var d=$(".detail",el);if(d&&i!==L.sel)d.remove();
@@ -681,8 +769,8 @@ function subLineHTML(ln,i){
  +(L.showZh&&ln.zh?'<p class="zh">'+esc(ln.zh)+'</p>':"")
  +(i===L.sel?detailHTML(i):"")
  +'</div><div class="sidebtns">'
- +(ln.start!=null?[1,0.75].map(function(r){return '<button class="ratebtn'+(L.rate===r?" on":"")+'" data-replay="'+r+'" data-rline="'+i+'" aria-label="以 '+r+' 倍速回放原视频这一句">▶ '+(r===1?"1×":"0.75×")+'</button>'}).join(""):"")
- +'<button class="ratebtn" data-expand="'+i+'" aria-label="展开或收起解析">'+(i===L.sel?"⌃":"⌄")+'</button>'
+ +(ln.start!=null?[1,0.75].map(function(r){return '<button class="ratebtn'+(L.rate===r?" on":"")+'" data-replay="'+r+'" data-rline="'+i+'" aria-label="以 '+r+' 倍速回放原视频这一句">'+icon("play")+' '+(r===1?"1×":"0.75×")+'</button>'}).join(""):"")
+ +'<button class="ratebtn" data-expand="'+i+'" aria-label="展开或收起解析">'+icon(i===L.sel?"chevUp":"chevDown")+'</button>'
  +'</div></article>'}
 function detailHTML(i){var ln=L.lines[i],a=ln.analysis;
  var notes=lsGet("notes."+L.it.id,{}),studied=lsGet("studied."+L.it.id,[]);
@@ -695,7 +783,7 @@ function detailHTML(i){var ln=L.lines[i],a=ln.analysis;
  +'<div class="row"><button class="pill" data-savenote="'+i+'">保存笔记</button>'
  +'<button class="pill'+(studied.indexOf(i)>=0?" on":"")+'" data-studied="'+i+'">'+(studied.indexOf(i)>=0?"已学完 ✓":"标记已学")+'</button>'
  +'<button class="pill" data-editline="'+i+'">编辑这句字幕</button>'
- +'<button class="pill" data-speakline="'+i+'">🔊 朗读整句</button></div>'
+ +'<button class="pill" data-speakline="'+i+'">'+icon("speaker")+'朗读整句</button></div>'
  +'<div data-editbox="'+i+'" style="display:none;margin-top:10px">'
  +'<label class="fl">韩语原文<textarea class="field ko" rows="2" data-editko="'+i+'">'+esc(ln.ko)+'</textarea></label>'
  +'<label class="fl">中文翻译<textarea class="field" rows="2" data-editzh="'+i+'">'+esc(ln.zh)+'</textarea></label>'
@@ -732,9 +820,9 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
    if(!lines.length){$("#paste-msg").textContent="没认出字幕内容，检查一下格式";return}
    L.lines=lines;savePracticeLines();renderSubs()};
   return}
- body.innerHTML='<div id="sublist">'+L.lines.map(subLineHTML).join("")
-   +'<div class="subspacer" aria-hidden="true"></div></div>'
-  +'<p class="subhint">共 '+L.lines.length+' 句 · 当前句自动滑到最上面 · 点句子跳转，点词查意思</p>';
+ body.innerHTML='<div id="sublist" aria-label="字幕，共 '+L.lines.length+' 句，当前句自动滑到最上面">'
+   +L.lines.map(subLineHTML).join("")
+   +'<div class="subspacer" aria-hidden="true"></div></div>';
  var list=$("#sublist");
  list.addEventListener("click",function(e){
   var wb=e.target.closest("[data-word]"),rb=e.target.closest("[data-replay]"),
@@ -747,13 +835,24 @@ function renderSubs(){var body=$("#modebody");if(!body||!L)return;
   if(art&&!e.target.closest(".detail")){var i3=+art.dataset.line;L.sel=i3;resumeFollow();
    if(L.lines[i3].start!=null)seekTo(L.lines[i3].start,true);markSel()}});
  if(L.sel>=0)bindDetail(L.sel);
- /* manual scroll stops following */
- ["wheel","touchmove"].forEach(function(ev){
-  list.addEventListener(ev,function(){if(Date.now()-progScrollAt<400)return;
-   if(L.follow&&L.playing){L.follow=false;$("#followbtn").style.display="block"}},{passive:true})});
+ /* Only an explicit manual drag pauses following. Programmatic
+    scrolling fires no touch/wheel events, and taps / tiny jitter
+    (<28px) never count, so auto-follow cannot be switched off by
+    the carousel itself. */
+ var dragY=null,dragged=false;
+ list.addEventListener("touchstart",function(e){
+  dragY=e.touches[0].clientY;dragged=false},{passive:true});
+ list.addEventListener("touchmove",function(e){
+  if(dragY==null||dragged)return;
+  if(Math.abs(e.touches[0].clientY-dragY)>28){dragged=true;pauseFollow()}},{passive:true});
+ ["touchend","touchcancel"].forEach(function(ev){
+  list.addEventListener(ev,function(){dragY=null},{passive:true})});
+ list.addEventListener("wheel",function(e){
+  if(Math.abs(e.deltaY)>24)pauseFollow()},{passive:true});
 }
 function renderSubsKeep(){var old=$("#sublist"),st=old?old.scrollTop:0;
  renderSubs();
+ progScrollUntil=Date.now()+450;
  var list=$("#sublist");if(list)list.scrollTop=st;
  if(L.sel>=0)bindDetail(L.sel)}
 function parseSubs(text){var lines=[],blocks=String(text).replace(/\r/g,"").split(/\n\n+/);
@@ -783,7 +882,7 @@ function openWord(li,wi){var ln=L.lines[li],surface=wordsOf(ln.ko)[wi]||"";
  +'<p class="meta">'+esc(romanize(surface))
  +(tok&&tok.lemma&&tok.lemma!==tok.surface?' · 词典形 <span class="ko"><b>'+esc(tok.lemma)+'</b></span>':"")
  +(tok&&tok.pos?' · '+esc(tok.pos):"")+'</p></div>'
- +'<button class="iconbtn" data-close aria-label="关闭">✕</button></div>'
+ +'<button class="iconbtn" data-close aria-label="关闭">'+icon("close")+'</button></div>'
  +(tok&&tok.meaning_zh?'<p style="font-size:19px;font-weight:700">'+esc(tok.meaning_zh)+'</p>'
    :gloss?'<p style="font-size:19px;font-weight:700">'+esc(gloss.chinese||gloss.english||"人名")+'（人名词表）</p>'
    :'<p class="sub">这一句的逐词中文还没解析。可以先听朗读、看整句中文，或把你查到的意思填下面加进生词本。</p>')
@@ -791,9 +890,9 @@ function openWord(li,wi){var ln=L.lines[li],surface=wordsOf(ln.ko)[wi]||"";
  +'<p class="ko sub" style="margin-top:12px">原句：'+esc(ln.ko)+(ln.zh?'<br>'+esc(ln.zh):"")+'</p>'
  +'<label class="fl">中文意思（加生词时用）<input class="field" data-meaning value="'+esc(tok?tok.meaning_zh||"":gloss?gloss.chinese||"":"")+'" placeholder="中文意思"></label>'
  +'<p data-msg role="status" style="color:var(--accent2);font-weight:700"></p>'
- +'<div class="row"><button class="pill" data-speak>🔊 朗读</button>'
- +(ln.start!=null?'<button class="pill" data-replayword>▶ 原声回放这一句</button>':"")+'</div>'
- +'<button class="bigbtn" data-addvocab>⭐ 加入生词本</button></div>';
+ +'<div class="row"><button class="pill" data-speak>'+icon("speaker")+'朗读</button>'
+ +(ln.start!=null?'<button class="pill" data-replayword>'+icon("play")+'原声回放这一句</button>':"")+'</div>'
+ +'<button class="bigbtn" data-addvocab>'+icon("star")+'加入生词本</button></div>';
  document.body.appendChild(mask);
  function close(){mask.remove()}
  mask.onclick=function(e){if(e.target===mask)close()};
@@ -806,7 +905,7 @@ function openWord(li,wi){var ln=L.lines[li],surface=wordsOf(ln.ko)[wi]||"";
   vocab.unshift({word:surface,lemma:tok?tok.lemma||"":"",pos:tok?tok.pos||"":"",
    meaning:$("[data-meaning]",mask).value.trim(),grammar:tok?tok.grammar||"":"",
    example:ln.ko,liveTitle:L.it.title,mastered:false});
-  lsSet("vocab",vocab);$("[data-msg]",mask).textContent="已加入生词本 ⭐"}};
+  lsSet("vocab",vocab);$("[data-msg]",mask).textContent="已加入生词本"}};
 /* ===== dictation / fill / chat ===== */
 function practiceLineIdx(state){if(!L.lines.length)return -1;
  return Math.min(state.idx,L.lines.length-1)}
@@ -816,9 +915,9 @@ function renderDictation(){var body=$("#modebody");
  var i=practiceLineIdx(L.dict),ln=L.lines[i];
  body.innerHTML='<div class="panel"><h2>听写 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
  +'<p class="sub">点 1× 或 0.75× 回放原视频这一句，听完把韩语打出来，不用管标点。</p>'
- +'<div class="row" style="margin:12px 0"><button class="pill dark" data-dreplay="1">▶ 1× 回放</button>'
- +'<button class="pill" data-dreplay="0.75">▶ 0.75× 回放</button>'
- +'<button class="pill" data-dspeak>🔊 朗读</button></div>'
+ +'<div class="row" style="margin:12px 0"><button class="pill dark" data-dreplay="1">'+icon("play")+'1× 回放</button>'
+ +'<button class="pill" data-dreplay="0.75">'+icon("play")+'0.75× 回放</button>'
+ +'<button class="pill" data-dspeak>'+icon("speaker")+'朗读</button></div>'
  +'<label class="fl">你听到的韩语<textarea class="field ko" id="dinput" rows="2" placeholder="在这里打韩语…"></textarea></label>'
  +'<div id="dresult"></div>'
  +'<div class="row"><button class="pill dark" id="dcheck">对答案</button>'
@@ -859,8 +958,8 @@ function renderFill(){var body=$("#modebody");
  opts.sort(function(a,b){return (a.charCodeAt(0)*7+a.length)%5-(b.charCodeAt(0)*7+b.length)%5});
  body.innerHTML='<div class="panel"><h2>填空 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
  +'<p class="sub">先回放原声，再把空缺的词选出来。</p>'
- +'<div class="row" style="margin:12px 0"><button class="pill dark" data-frep="1">▶ 1× 回放</button>'
- +'<button class="pill" data-frep="0.75">▶ 0.75× 回放</button></div>'
+ +'<div class="row" style="margin:12px 0"><button class="pill dark" data-frep="1">'+icon("play")+'1× 回放</button>'
+ +'<button class="pill" data-frep="0.75">'+icon("play")+'0.75× 回放</button></div>'
  +'<p class="ko" style="font-size:21px;font-weight:600;line-height:2">'+ws.map(function(w,k){
    if(blanks.indexOf(k)>=0){var picked=L.fill.picked[k];
     var cls=L.fill.checked?(picked===cleanWord(w)?"color:var(--accent2)":"color:var(--coral)"):"";
