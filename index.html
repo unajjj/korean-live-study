@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://yt.chocolatemoo53.com">
 <script async src="https://www.youtube.com/iframe_api"></script>
 <title>韩语直播学习</title>
 <style>
@@ -76,6 +77,14 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .ytshield-main{left:0;right:0;top:0;bottom:0;display:none}
 .ytshield-top{left:0;right:0;top:0;height:58px;max-height:26%}
 .ytshield-logo{right:0;bottom:0;width:92px;height:42px}
+.altcover{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(10,14,13,.34);color:#fff;text-align:center;padding:20px}
+.altcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.altplay{width:76px;height:76px;border-radius:999px;background:rgba(255,255,255,.94);color:#111;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 14px 36px rgba(0,0,0,.35)}
+.altplay .ic{width:34px;height:34px}
+.altplay:disabled{opacity:.75}
+.altmsg{font-weight:700;font-size:14px;text-shadow:0 1px 8px rgba(0,0,0,.55);line-height:1.55}
+.srcbar{display:flex;gap:6px;justify-content:center;padding:8px 0 0;flex-wrap:wrap}
+.srcbar .pill{padding:6px 14px;font-size:13px}
 .phint{text-align:center;font-size:13px;font-weight:700;color:var(--accent2);padding:7px 8px 0;line-height:1.5}
 .noplayer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#e9f3f0,#fff);padding:24px;text-align:center}
 .notice{border-radius:20px;padding:12px 14px;margin:8px 0 2px;line-height:1.6;font-size:14px;max-height:24dvh;overflow-y:auto;overscroll-behavior:contain}
@@ -611,6 +620,9 @@ function onBridgeMessage(myL,e){if(L!==myL)return;
   else if(L.playing&&L.bridgeTime!=null){L.t=L.bridgeTime;
    syncSubs(L.t,false);updateBottomBar()}}}
 function teardownConnection(){if(!L)return;
+ if(L.altWatch){clearTimeout(L.altWatch);L.altWatch=null}
+ var av=$("#directvideo");if(av){try{av.pause();av.removeAttribute("src");av.load()}catch(e){}}
+ L.altLoading=false;
  if(L.onMsg){window.removeEventListener("message",L.onMsg);L.onMsg=null}
  if(L.handshake){clearInterval(L.handshake);L.handshake=null}
  if(L.readyTimer){clearTimeout(L.readyTimer);L.readyTimer=null}
@@ -645,6 +657,7 @@ async function renderLive(id){
     playing:false,t:startSec,cur:-1,curWord:-1,rate:1,follow:true,loop:false,sel:-1,errRetried:false,errRetrying:false,
     replayEnd:null,pendingSeek:null,pendingPlay:false,env:pageEnv(),showZh:true,showRom:true,
     variantIdx:Math.min(3,Math.max(0,+lsGet("ytVariant",0)||0)),hasPlayed:false,errorHandled:false,
+    srcKind:null,forceAlt:false,altTried:false,altFailed:false,altExclude:[],altLoading:false,altWatch:null,altBase:null,
     poll:null,progAt:0,dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
  $("#app").innerHTML='<main class="livewrap">'
  +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">'+icon("back")+'</button>'
@@ -654,7 +667,7 @@ async function renderLive(id){
  +'<div class="split"><div class="leftcol">'
  +'<div class="playerbox" id="playerbox"></div>'
  +'<div id="phint" class="phint" style="display:none"></div>'
- +'<div id="pnotice"></div>'
+ +'<div id="pnotice"></div><div id="psrc"></div>'
  +'<div class="modebar" role="tablist">'
  +[["subs","字幕"],["dictation","听写"],["fill","填空"],["chat","聊天"]].map(function(m){
    return '<button class="pill'+(m[0]==="subs"?" on":"")+'" data-mode="'+m[0]+'" role="tab">'+m[1]+'</button>'}).join("")
@@ -699,7 +712,8 @@ function bottomBarHTML(){
  +'<span class="rateseg" role="group" aria-label="播放语速"><button data-rate="1" class="on">1×</button><button data-rate="0.75">0.75×</button></span>'
  +'</div><p id="b-loopmsg" class="ko" style="display:none;text-align:center;font-size:12px;color:var(--accent2);margin:4px 0 0"></p>'
  +'</div></div>'}
-function durEst(){if(L&&L.player&&L.ytReady){try{var d=L.player.getDuration();if(d>0)return d}catch(e){}}
+function durEst(){var v=$("#directvideo");if(v&&isFinite(v.duration)&&v.duration>0)return v.duration;
+ if(L&&L.player&&L.ytReady){try{var d=L.player.getDuration();if(d>0)return d}catch(e){}}
  if(L&&L.bridgeDur>0)return L.bridgeDur;
  if(L&&L.lines.length)return lineEnd(L.lines,L.lines.length-1);
  return (L&&L.it.dur)||0}
@@ -729,6 +743,7 @@ function bindBottomBar(){
    var req=box.requestFullscreen||box.webkitRequestFullscreen;
    if(req){var r=req.call(box);if(r&&r.catch)r.catch(function(){})}
    else if(L&&L.iframe&&L.iframe.requestFullscreen)L.iframe.requestFullscreen();
+   else{var v=$("#directvideo");if(v&&v.webkitEnterFullscreen)v.webkitEnterFullscreen()}
   }catch(e){}};
  $("#b-seek").onclick=function(e){var r=this.getBoundingClientRect(),d=durEst();
   if(d){resumeFollow();seekTo(Math.max(0,(e.clientX-r.left)/r.width*d),L.playing)}};
@@ -744,13 +759,15 @@ function realTime(){if(!L)return null;
  return null}
 function seekTo(sec,play){if(!L)return;sec=Math.max(0,sec);L.replayEnd=null;resumeFollow();
  if(playerConnected()){playerCmd("seekTo",[sec,true]);if(play)playerCmd("playVideo",[])}
- else if(L.it.yt){L.pendingSeek=sec;L.pendingPlay=!!play;
+ else if(L.srcKind==="alt"&&!$("#directvideo")){L.pendingSeek=sec;L.pendingPlay=!!play}
+ else if(L.it.yt&&L.srcKind!=="alt"){L.pendingSeek=sec;L.pendingPlay=!!play;
   bridgeListen();bridgeSend("seekTo",[sec,true]);if(play)bridgeSend("playVideo",[])}
  var v=$("#directvideo");if(v){v.currentTime=sec;if(play)v.play()}
  L.t=sec;syncSubs(sec,true);updateBottomBar();saveProgress(true)}
 function seekBy(d){var t=realTime();seekTo((t==null?L.t:t)+d,L.playing)}
 function togglePlay(){if(!L)return;
- if(L.it.yt&&!L.hasPlayed&&!L.playing){setHint("点画面中间的播放键开始，不要点登录");return}
+ if(L.it.yt&&L.srcKind==="yt"&&!L.hasPlayed&&!L.playing){setHint("点画面中间的播放键开始，不要点登录");return}
+ if(L.srcKind==="alt"&&L.altLoading&&!$("#directvideo")){L.pendingPlay=!L.pendingPlay;updateBottomBar();return}
  if(!L.playing){resumeFollow();if(L.mode==="subs")scrollToCur(true)}
  if(playerConnected()){playerCmd(L.playing?"pauseVideo":"playVideo",[]);return}
  var v=$("#directvideo");if(v){if(v.paused)v.play();else v.pause();return}
@@ -773,9 +790,210 @@ var YT_VARIANTS=[
  {name:"方式4",host:"https://www.youtube-nocookie.com",apiHost:"https://www.youtube-nocookie.com",sandbox:false,origin:false,referrer:"strict-origin-when-cross-origin",minimal:true}];
 function setHint(text){var h=$("#phint");if(!h)return;
  if(text){h.textContent=text;h.style.display="block"}else h.style.display="none"}
+/* ===== tablet source: Invidious / Piped public instances =====
+   Why iPad alone hit the sign-in wall: iPad Safari sends a desktop
+   UA and its ITP blocks the third-party cookies the YouTube embed
+   uses to recognise a signed-in browser, so YouTube treats the
+   embed as an anonymous bot and demands a Google sign-in that
+   cannot complete inside an iframe (tapping it jumps to the app).
+   The videos themselves are embeddable (they play on iPhone).
+   Fix, iPad only: resolve the same video through public
+   Invidious/Piped instances and play the HLS (Safari native) or
+   muxed MP4 stream in our own <video>, so playback, seek, rate
+   and subtitle sync stay in-page with no login and no jump-out.
+   iPhone/desktop keep the YouTube embed untouched; any device
+   whose embed is refused (101/150/153) auto-switches here too.
+   Sources race in parallel, first playable stream wins; a stream
+   that errors or stalls moves to the next source at the same
+   timestamp; only when every alt source fails do we fall back to
+   the YouTube embed variants. */
+function isIPad(){try{return /iPad/.test(navigator.userAgent)||
+ (navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}catch(e){return false}}
+function nativeHls(){try{return document.createElement("video")
+ .canPlayType("application/vnd.apple.mpegurl")!==""}catch(e){return false}}
+var ALT_SOURCES=[
+ {kind:"invidious",name:"平板源1",base:"https://yt.chocolatemoo53.com"},
+ {kind:"invidious",name:"平板源2",base:"https://inv.nadeko.net"},
+ {kind:"invidious",name:"平板源3",base:"https://invidious.nerdvpn.de"},
+ {kind:"invidious",name:"平板源4",base:"https://invidious.tiekoetter.com"},
+ {kind:"invidious",name:"平板源5",base:"https://invidious.private.coffee",delay:700},
+ {kind:"invidious",name:"平板源6",base:"https://yewtu.be",delay:700},
+ {kind:"invidious",name:"平板源7",base:"https://inv.thepixora.com",delay:700},
+ {kind:"piped",name:"平板源8",base:"https://api.piped.private.coffee"},
+ {kind:"piped",name:"平板源9",base:"https://pipedapi.ducks.party"},
+ {kind:"piped",name:"平板源10",base:"https://pipedapi.leptons.xyz"},
+ {kind:"piped",name:"平板源11",base:"https://pipedapi.kavin.rocks"},
+ {kind:"piped",name:"平板源12",base:"https://api.piped.yt"},
+ {kind:"piped",name:"平板源13",base:"https://piped-api.privacy.com.de"},
+ {kind:"piped",name:"平板源14",base:"https://pipedapi.reallyaweso.me"}];
+function fetchJSON(url,ms){
+ var ctl=(typeof AbortController!=="undefined")?new AbortController():null;
+ var timer=ctl?setTimeout(function(){ctl.abort()},ms):null;
+ return fetch(url,{signal:ctl?ctl.signal:undefined,credentials:"omit",
+  referrerPolicy:"strict-origin-when-cross-origin"})
+  .then(function(r){if(timer)clearTimeout(timer);
+   if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})
+  .catch(function(e){if(timer)clearTimeout(timer);throw e})}
+function pickMuxed(list,getQ,getUrl,ok){
+ var best=null,bestQ=-1,any=null,anyQ=1e9;
+ (list||[]).forEach(function(x){if(!ok(x))return;var q=getQ(x)||0;
+  if(q<=720&&q>bestQ){bestQ=q;best=x}
+  if(q<anyQ){anyQ=q;any=x}});
+ var pick=best||any;return pick?getUrl(pick):null}
+function altStreamFrom(src,yt){
+ if(src.kind==="invidious"){
+  return fetchJSON(src.base+"/api/v1/videos/"+yt+
+   "?fields=lengthSeconds,hlsUrl,formatStreams",9000).then(function(d){
+   if(d.hlsUrl&&nativeHls())return{url:d.hlsUrl,base:src.base,name:src.name};
+   var u=pickMuxed(d.formatStreams,
+    function(x){return parseInt(x.qualityLabel,10)||0},
+    function(x){return x.url},
+    function(x){return x.url&&(x.container==="mp4"||/mp4/.test(x.type||""))});
+   if(u)return{url:new URL(u,src.base).href,base:src.base,name:src.name};
+   throw new Error(src.name+" no stream")})}
+ return fetchJSON(src.base+"/streams/"+yt,9000).then(function(d){
+  if(d.hls&&nativeHls())return{url:d.hls,base:src.base,name:src.name};
+  var u=pickMuxed(d.videoStreams,
+   function(x){return parseInt(x.quality,10)||0},
+   function(x){return x.url},
+   function(x){return x.url&&!x.videoOnly&&
+    (x.format==="MPEG_4"||x.format==="MP4")});
+  if(u)return{url:u,base:src.base,name:src.name};
+  throw new Error(src.name+" no stream")})}
+var altDiscoverPromise=null;
+function discoverAltSources(){
+ if(altDiscoverPromise)return altDiscoverPromise;
+ altDiscoverPromise=fetchJSON(
+  "https://api.invidious.io/instances.json?sort_by=health",4500)
+  .then(function(raw){
+   var known={};ALT_SOURCES.forEach(function(s){known[s.base]=1});
+   var out=[];
+   (raw||[]).forEach(function(pair){var info=pair&&pair[1];
+    if(!info||info.type!=="https"||!info.api||info.cors===false)return;
+    if(info.monitor&&info.monitor.down)return;
+    var uri=String(info.uri||"").replace(/\/+$/,"");
+    if(uri.indexOf("https://")!==0||known[uri])return;
+    known[uri]=1;out.push({kind:"invidious",
+     name:"平板源"+(ALT_SOURCES.length+out.length+1),base:uri})});
+   return out.slice(0,6)})
+  .catch(function(){return[]});
+ return altDiscoverPromise}
+function firstPlayable(sources,yt,exclude){
+ var usable=sources.filter(function(s){return exclude.indexOf(s.base)<0});
+ if(!usable.length)return Promise.reject(new Error("no alt source left"));
+ return new Promise(function(resolve,reject){
+  var left=usable.length,done=false;
+  usable.forEach(function(src,i){
+   /* Invidious HLS first; Piped joins slightly later so a 360p
+      muxed stream never beats a healthy HLS source by a nose */
+   var delay=src.delay!=null?src.delay:(src.kind==="piped"?1400:0);
+   setTimeout(function(){
+    altStreamFrom(src,yt).then(function(stream){
+     if(!done){done=true;resolve(stream)}}
+    ).catch(function(){if(--left===0&&!done)reject(new Error("all alt sources failed"))});
+   },delay)})})}
+function resolveAltStream(yt,exclude){
+ return firstPlayable(ALT_SOURCES,yt,exclude).catch(function(){
+  return discoverAltSources().then(function(extra){
+   return firstPlayable(extra,yt,exclude)})})}
+function altPreferred(){
+ var pref=lsGet("srcPref",null);
+ if(pref==="alt")return true;
+ if(pref==="yt")return false;
+ return isIPad()}
+function renderSrcBar(){
+ var bar=$("#psrc");if(!bar||!L)return;
+ if(!L.it.yt||!(isIPad()||L.srcKind==="alt"||L.altTried)){bar.innerHTML="";return}
+ bar.innerHTML='<div class="srcbar" role="group" aria-label="播放源">'
+  +'<button class="pill'+(L.srcKind==="alt"?" on":"")+'" id="src-alt">平板源 · 免登录</button>'
+  +'<button class="pill'+(L.srcKind==="yt"?" on":"")+'" id="src-yt">YouTube 源</button></div>';
+ $("#src-alt").onclick=function(){if(L.srcKind==="alt"&&!L.altLoading)return;
+  lsSet("srcPref","alt");L.forceAlt=true;L.altFailed=false;L.altExclude=[];remountPlayer()};
+ $("#src-yt").onclick=function(){if(L.srcKind==="yt")return;
+  lsSet("srcPref","yt");L.forceAlt=false;remountPlayer()}}
 function mountPlayer(startSec){
+ if(L&&L.it.yt&&(L.forceAlt||(!L.altFailed&&altPreferred()))){
+  mountAltPlayer(startSec);return}
+ mountYtPlayer(startSec)}
+function altFailNext(myL,startSec,msg){
+ if(L!==myL)return;
+ if(L.altBase&&L.altExclude.indexOf(L.altBase)<0)L.altExclude.push(L.altBase);
+ L.altBase=null;L.playing=false;
+ setHint(msg||"这个平板源没接上，正在自动换下一个…");
+ mountAltPlayer(Math.max(0,L.t||startSec||0),true)}
+function mountAltPlayer(startSec,autoplay){
+ var box=$("#playerbox"),it=L.it,myL=L;
+ L.srcKind="alt";L.altTried=true;L.altLoading=true;L.error=null;
+ teardownConnection();L.altLoading=true;
+ renderSrcBar();
+ setHint("正在接平板源，不用登录，也不会跳出去…");
+ box.innerHTML='<div class="altcover">'
+  +'<img src="https://i.ytimg.com/vi/'+esc(it.yt)+'/hqdefault.jpg" alt="" referrerpolicy="no-referrer">'
+  +'<button class="altplay" id="altplay" disabled aria-label="播放">'+icon("play")+'</button>'
+  +'<p class="altmsg" id="altmsg">正在接平板源…</p></div>';
+ resolveAltStream(it.yt,L.altExclude).then(function(stream){
+  if(L!==myL||!$("#playerbox"))return;
+  L.altBase=stream.base;
+  var wantPlay=autoplay||L.pendingPlay;
+  var seekSec=L.pendingSeek!=null?L.pendingSeek:startSec;
+  L.pendingPlay=false;L.pendingSeek=null;
+  box.innerHTML='<video id="directvideo" playsinline preload="auto" '
+   +'poster="https://i.ytimg.com/vi/'+esc(it.yt)+'/hqdefault.jpg" '
+   +'aria-label="'+esc(it.title)+' 视频"></video>'
+   +'<div class="altcover" id="altcover" style="background:rgba(10,14,13,.18)">'
+   +'<button class="altplay" id="altplay" aria-label="播放或暂停">'+icon("play")+'</button>'
+   +'<p class="altmsg">点画面播放，就在这一页里看</p></div>';
+  var v=$("#directvideo"),cover=$("#altcover");
+  v.src=stream.url;
+  var canPlay=false;
+  L.altWatch=setTimeout(function(){
+   if(L===myL&&!canPlay)altFailNext(myL,seekSec,
+    stream.name+" 加载太慢，正在自动换下一个平板源…")},16000);
+  v.addEventListener("loadedmetadata",function(){
+   if(L!==myL)return;v.playbackRate=L.rate;
+   var target=(L.t>1?L.t:seekSec);
+   if(target>1){try{v.currentTime=target}catch(e){}}
+   updateBottomBar()});
+  v.addEventListener("canplay",function(){
+   if(L!==myL)return;canPlay=true;L.altLoading=false;
+   if(L.altWatch){clearTimeout(L.altWatch);L.altWatch=null}
+   if(!L.hasPlayed)setHint("平板源已接通（"+stream.name+"），点画面播放，不用登录");
+   updateBottomBar();
+   if(wantPlay){wantPlay=false;var p=v.play();if(p&&p.catch)p.catch(function(){})}});
+  v.addEventListener("play",function(){
+   if(L!==myL)return;L.playing=true;L.hasPlayed=true;L.altLoading=false;
+   cover.style.display="none";setHint(null);clearNotice();
+   resumeFollow();startPoll();
+   var t=v.currentTime;if(isFinite(t)){L.t=t;syncSubs(t,true)}
+   if(L.mode==="subs")scrollToCur(true);updateBottomBar()});
+  v.addEventListener("pause",function(){
+   if(L!==myL)return;L.playing=false;
+   if(!v.ended)cover.style.display="flex";
+   var t=v.currentTime;if(isFinite(t)){L.t=t;syncSubs(t,true)}
+   updateBottomBar();saveProgress(true)});
+  v.addEventListener("ended",function(){
+   if(L!==myL)return;L.playing=false;cover.style.display="flex";
+   var m=cover.querySelector(".altmsg");if(m)m.textContent="播完了，点一下从头再看";
+   updateBottomBar();saveProgress(true)});
+  v.addEventListener("error",function(){
+   if(L!==myL||L.srcKind!=="alt"||!v.isConnected)return;
+   altFailNext(myL,seekSec,stream.name+" 没播出来，正在自动换下一个平板源…")},true);
+  cover.onclick=function(){
+   if(v.ended){seekTo(0,true);return}
+   if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){})}
+   else v.pause()};
+  updateBottomBar();
+ }).catch(function(){
+  if(L!==myL)return;
+  L.altLoading=false;L.altFailed=true;L.forceAlt=false;
+  mountYtPlayer(startSec);
+  showNotice("warn","平板源这会儿都没接上，先切回 YouTube 源。平板上它可能还会要登录确认，"
+   +"不要点登录（点了会跳到 YouTube）；点下面的「平板源 · 免登录」可以再试一次，"
+   +"字幕位置保留在 "+fmt(L.t)+"。")})}
+function mountYtPlayer(startSec){
  var box=$("#playerbox"),it=L.it;
  if(it.yt){
+  L.srcKind="yt";renderSrcBar();
   var variant=YT_VARIANTS[L.variantIdx]||YT_VARIANTS[0];
   L.errorHandled=false;
   var params=new URLSearchParams({playsinline:"1",enablejsapi:"1",controls:"1",rel:"0",fs:"1",autoplay:"0"});
@@ -862,7 +1080,7 @@ function startPoll(){if(L.poll)clearInterval(L.poll);
   var t=realTime();if(t==null)return;L.t=t;
   if(L.replayEnd!=null&&t>=L.replayEnd){L.replayEnd=null;
    if(L.loop&&L.cur>=0){seekTo(L.lines[L.cur].start||0,true);L.replayEnd=lineEnd(L.lines,L.cur)}
-   else playerCmd("pauseVideo",[])}
+   else{var v=$("#directvideo");if(v)v.pause();else playerCmd("pauseVideo",[])}}
   else if(L.loop&&L.cur>=0&&t>=lineEnd(L.lines,L.cur)){
    seekTo(L.lines[L.cur].start||0,true)}
   syncSubs(t,false);updateBottomBar();saveProgress(false)},250)}
@@ -934,11 +1152,20 @@ window.addEventListener("resize",function(){if(!L||!L.follow||L.mode!=="subs")re
   if(L&&L.follow&&L.mode==="subs")scrollToCur(false)},120)});
 function remountPlayer(){if(!L)return;
  teardownConnection();
+ L.altExclude=[];L.altBase=null;
+ if(L.forceAlt)L.altFailed=false;
  L.error=null;L.apiFail=false;L.errRetrying=false;L.errorHandled=false;
  L.state=-1;L.playing=false;L.pendingSeek=L.t;L.pendingPlay=false;
  var box=$("#playerbox");if(box)box.innerHTML="";
  clearNotice();mountPlayer(L.t);updateBottomBar()}
 function appendVariantButtons(noticeEl){if(!noticeEl||!L||!L.it.yt)return;
+ var srow=document.createElement("div");srow.className="row";srow.style.marginTop="8px";
+ [["平板源 · 免登录",function(){lsSet("srcPref","alt");L.forceAlt=true;L.altFailed=false;remountPlayer()}],
+  ["YouTube 源",function(){lsSet("srcPref","yt");L.forceAlt=false;remountPlayer()}]
+ ].forEach(function(pair){var b=document.createElement("button");
+  b.type="button";b.className="pill";b.textContent=pair[0];
+  b.onclick=pair[1];srow.appendChild(b)});
+ noticeEl.appendChild(srow);
  var row=document.createElement("div");row.className="row";row.style.marginTop="8px";
  YT_VARIANTS.forEach(function(v,i){var b=document.createElement("button");
   b.type="button";b.className="pill"+(i===L.variantIdx?" on":"");
@@ -954,13 +1181,21 @@ function handlePlayerError(code){if(!L||L.errRetrying||L.errorHandled)return;
     navigates out and Google login cannot run in an iframe.
     Auto-cycle to the next embed variant and wait for her native
     tap on the centre play button. */
- if((code===101||code===150||code===153)&&L.variantIdx<YT_VARIANTS.length-1){
-  L.errRetrying=true;var myL=L,next=L.variantIdx+1;
-  showNotice("info","YouTube 把这台设备拦了（要登录确认不是机器人），点登录会跳出去，所以不点它。正在自动换"
-   +YT_VARIANTS[next].name+"重试，加载好点画面中间的播放键。");
-  setTimeout(function(){if(L!==myL)return;
-   L.variantIdx=next;remountPlayer()},900);
-  return}
+ if(code===101||code===150||code===153){
+  if(!L.altFailed){
+   L.errRetrying=true;var myL=L;
+   showNotice("info","YouTube 把这台设备拦了（要登录确认不是机器人），点登录会跳出去，所以不点它。"
+    +"正在自动换平板源（免登录、就在这一页播），稍等一下。");
+   setTimeout(function(){if(L!==myL)return;
+    L.forceAlt=true;L.altExclude=[];remountPlayer()},700);
+   return}
+  if(L.variantIdx<YT_VARIANTS.length-1){
+   L.errRetrying=true;var myL2=L,next=L.variantIdx+1;
+   showNotice("info","平板源也没接上，正在自动换"+YT_VARIANTS[next].name
+    +"重试，加载好点画面中间的播放键，不要点登录。");
+   setTimeout(function(){if(L!==myL2)return;
+    L.variantIdx=next;remountPlayer()},900);
+   return}}
  showErrorNotice()}
 function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
  n.innerHTML='<div class="notice '+kind+'">'+html+' <button class="pill" id="pretry" style="margin-top:8px">重新加载播放器</button></div>';
@@ -969,13 +1204,13 @@ function showNotice(kind,html){var n=$("#pnotice");if(!n)return;
 function clearNotice(){var n=$("#pnotice");if(n)n.innerHTML=""}
 function showPendingNotice(){if(!L||L.ready)return;
  if(L.env.preview)showNotice("warn","预览沙盒里 YouTube 播放器还没连上（这里可能限制第三方 iframe）。字幕位置保留在 "+fmt(L.t)+"，不会自己走，可以点字幕先学；部署成正式 HTTPS 网站后，视频就在页面里播。");
- else showNotice("warn","播放器还没连上。点画面中间的播放键试试（不要点登录）；还不行就换下面的播放方式。字幕位置保留在 "+fmt(L.t)+"，不会自己走。")}
+ else showNotice("warn","播放器还没连上。点画面中间的播放键试试（不要点登录）；还不行就点下面「平板源 · 免登录」。字幕位置保留在 "+fmt(L.t)+"，不会自己走。")}
 function showApiFailNotice(){if(!L||L.ready)return;
  showNotice("warn",(L.env.preview?"预览沙盒限制了 YouTube 播放器，":"播放器脚本没连上，")
-  +"先点画面中间的播放键试试（不要点登录），或换下面的播放方式。字幕可以点着学，位置保留在 "+fmt(L.t)+"。")}
+  +"先点画面中间的播放键试试（不要点登录），或点下面「平板源 · 免登录」。字幕可以点着学，位置保留在 "+fmt(L.t)+"。")}
 function showErrorNotice(){var code=L.error;
  if(code===101||code===150||code===153){
-  showNotice("warn","四种播放方式都被 YouTube 拦了（错误码 "+code+"）。这不是视频坏了：YouTube 把这台平板的网络当机器人，要登录确认；但 Google 登录不许在网页里完成，点登录必然跳到 YouTube，所以这里不让你点。换个网络或代理节点再回来点画面中间的播放键，常常就不拦了；也可以在下面手动换方式再试。字幕位置保留在 "+fmt(L.t)+"，可以先点字幕学。");
+  showNotice("warn","平板源和四种 YouTube 方式这会儿都没播出来（错误码 "+code+"）。这不是视频坏了，也不是这条视频要账号验证：YouTube 把这台设备的网络/浏览器当机器人，要登录确认；但 Google 登录不许在网页里完成，点登录必然跳到 YouTube，所以这里不让你点。点下面「平板源 · 免登录」再试一次，或换个网络再回来。字幕位置保留在 "+fmt(L.t)+"，可以先点字幕学。");
   return}
  var msg={2:"视频参数有问题",5:"播放器内部错误",100:"这个视频不存在或已设为私密"}[code]||"播放器报错";
  showNotice("warn","视频没法在页面里播："+msg+"（错误码 "+code+"）。字幕位置保留在 "+fmt(L.t)+"，可以点字幕先学。")}
