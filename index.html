@@ -162,6 +162,8 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .vocabrow{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px 16px;margin:10px 0}
 .flash{background:var(--surface);border:1px solid var(--border);border-radius:28px;padding:36px 22px;text-align:center;box-shadow:0 16px 44px rgba(20,20,20,.07)}
 .empty{text-align:center;color:var(--dim);padding:48px 16px;line-height:1.7}
+.authornote{color:#6e6e68;font-size:12.5px;line-height:1.6;text-align:center;margin:30px 8px 2px}
+.authornote.top{text-align:left;margin:2px 2px 0}
 @media(max-width:640px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr;gap:12px}.card .ct{font-size:14px}h1{font-size:30px}.word .ko{font-size:18px}}
 @media(max-width:420px){.grid{grid-template-columns:1fr}}
 /* Landscape screen (iPad landscape / desktop / phone landscape):
@@ -875,7 +877,7 @@ function renderFeedback(){
    +((e.olds&&e.olds.length)?'<div class="meta">原来译成：'+esc(e.olds.join("；"))+'</div>':"")
    +'</div><button class="pill" data-lexdel="'+i+'" style="color:var(--coral)">删除</button></div>'}).join("")
   :'<p class="sub">还没有。报错时填上词和正确译法，就会自动加进来。</p>')
- +'</section></main>'+navHTML("feedback");
+ +'</section>'+authorNoteHTML()+'</main>'+navHTML("feedback");
  bindNav(document);
  $("#fbback").onclick=function(){go({type:"home"})};
  var copyAll=$("#fb-copyall");
@@ -923,6 +925,7 @@ function catLabel(c,it){if(c==="custom")return (it&&it.column)||"我的专栏";r
 var MEMBERS=["梁祯元","朴综星","沈载伦","朴成训","金善禹","西村力"];
 var view={type:"home"};
 var homeState={cat:"all",member:"全部",q:"",shown:60};
+function authorNoteHTML(cls){return '<p class="authornote'+(cls?" "+cls:"")+'">作者声明：无偿建设，禁止二传/倒卖</p>'}
 function navHTML(active){
  return '<nav class="glassnav" aria-label="主导航"><div class="inner">'
  +'<button data-nav="home" class="'+(active==="home"?"on":"")+'">直播库</button>'
@@ -975,7 +978,7 @@ function renderHome(){
  var list=filteredHome(),shown=list.slice(0,homeState.shown);
  $("#app").innerHTML='<main class="wrap">'
  +'<p class="eyebrow ko">라이브로 배우는 한국어</p><h1>看直播，学韩语</h1>'
- +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'
+ +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'+authorNoteHTML("top")
  +'<p class="meta" id="cloud-status-home" role="status" style="margin:-6px 2px 10px">'+syncStatusText()+'</p>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
  +'<div class="chips" aria-label="分类">'+homeCategories().map(function(c){return '<button class="pill'+(homeState.cat===c.key?" on":"")+'" data-cat="'+esc(c.key)+'">'+esc(c.label)+'</button>'}).join("")+'</div>'
@@ -989,7 +992,7 @@ function renderHome(){
  +(list.length?'<div class="grid">'+shown.map(cardHTML).join("")+'</div>'
    +(list.length>shown.length?'<div style="text-align:center;margin-top:20px"><button class="pill dark" id="more">再显示 60 条（还剩 '+(list.length-shown.length)+'）</button></div>':"")
   :'<div class="empty">没有符合的直播<br>换个成员或关键词看看</div>')
- +'</main>'+navHTML("home");
+ +authorNoteHTML()+'</main>'+navHTML("home");
  bindNav(document);
  $$("[data-open]").forEach(function(b){b.onclick=function(){go({type:"live",id:isNaN(+b.dataset.open)?b.dataset.open:+b.dataset.open})}});
  $$("[data-cat]").forEach(function(b){b.onclick=function(){homeState.cat=b.dataset.cat;homeState.member="全部";homeState.shown=60;renderHome()}});
@@ -1024,7 +1027,7 @@ function renderSearch(){
  +backupPanelHTML()
  +'<div class="chips">'+["성훈 라이브","정원 라이브","EN-O\'CLOCK","반기결산","朴成训","梁祯元","全员"].map(function(k){return '<button class="pill" data-kw="'+esc(k)+'">'+esc(k)+'</button>'}).join("")+'</div>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="sq" aria-label="在直播库里搜" placeholder="搜直播库：标题、成员、日期…"></div>'
- +'<div id="sres"></div></main>'+navHTML("search");
+ +'<div id="sres"></div>'+authorNoteHTML()+'</main>'+navHTML("search");
  bindNav(document);
  bindBackupPanel();
  var bdest=$("#bdest");
@@ -1130,7 +1133,7 @@ function renderVocab(){
  +'<label class="fl">韩语词<input class="field ko" id="wko" placeholder="韩语词"></label>'
  +'<label class="fl">中文意思<input class="field" id="wzh" placeholder="中文意思"></label></div>'
  +'<button class="pill dark" id="wadd">加入生词本</button> <span id="wmsg" role="status" style="color:var(--accent2);font-weight:700"></span></section>'
- +'</main>'+navHTML("vocab");
+ +authorNoteHTML()+'</main>'+navHTML("vocab");
  bindNav(document);
  $("#vback").onclick=function(){go({type:"home"})};
  var vq=$("#vq");vq.oninput=function(){vocabState.q=vq.value;var p=vq.selectionStart;renderVocab();var n=$("#vq");n.focus();try{n.setSelectionRange(p,p)}catch(e){}};
