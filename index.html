@@ -146,7 +146,8 @@ body.livelock #app{height:100vh;height:100dvh;display:flex;flex-direction:column
 .ctrl.main{width:52px;height:52px;background:#111;color:#fff;font-size:21px;box-shadow:0 8px 24px rgba(20,20,20,.28)}
 .ctrl.on{color:var(--accent2);border:1px solid var(--accent2);background:#e9f3f0}
 .rateseg{display:flex;background:var(--surface2);border-radius:999px;padding:4px}
-.rateseg button{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:800;color:var(--dim);min-height:34px}
+.rateseg button{border-radius:999px;padding:6px 8px;font-size:12.5px;font-weight:800;color:var(--dim);min-height:34px}
+@media(max-width:430px){.ctrlrow{gap:8px}.ctrl{width:40px;height:40px}.rateseg button{padding:6px 6px;font-size:12px}}
 .rateseg button.on{background:#111;color:#fff}
 .followbtn{position:fixed;right:16px;bottom:calc(132px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:41;background:#111;color:#fff;border-radius:999px;padding:11px 18px;font-weight:800;box-shadow:0 12px 32px rgba(20,20,20,.25)}
 .sheetmask{position:fixed;inset:0;background:rgba(20,20,20,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -387,7 +388,287 @@ function romanize(word){var out="",pf="",pj=0;for(var i=0;i<word.length;i++){var
 function hangulCount(s){var n=0;for(var i=0;i<s.length;i++){var c=s[i];if(c>="가"&&c<="힣")n++}return n}
 /* ===== local storage (vocab / practice / progress) ===== */
 function lsGet(k,d){try{var v=localStorage.getItem("krlive."+k);return v?JSON.parse(v):d}catch(e){return d}}
-function lsSet(k,v){try{localStorage.setItem("krlive."+k,JSON.stringify(v))}catch(e){}}
+var LS_FAIL_WARNED=false;
+function lsSet(k,v){
+ try{localStorage.setItem("krlive."+k,JSON.stringify(v));
+  markAutoSaved();
+  if(k!=="lastBackupAt"&&k!=="lastCloudSyncAt"&&k!=="syncPass")scheduleCloudPush();
+  return true}
+ catch(e){
+  if(!LS_FAIL_WARNED){LS_FAIL_WARNED=true;
+   try{toast("本机存储满了，这次没存上。先导出一份备份，再删掉不看的导入视频")}catch(e2){}}
+  return false}}
+function markAutoSaved(){
+ try{var el=document.getElementById("backup-status");if(!el)return;
+  var d=new Date(),pad=function(n){return(n<10?"0":"")+n};
+  el.textContent="已自动保存到本机 · "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+ }catch(e){}}
+/* ===== backup / restore =====
+   Everything the user creates lives in this browser under krlive.*:
+   batch-imported videos + their subtitles (practice), vocab,
+   progress / lastPlayed, subtitle feedback, lexicon corrections,
+   custom columns, notes / studied / line edits / chat per video.
+   Export packs ALL of it into one JSON file she can keep (Files /
+   cloud drive) and import on another device; import merges instead
+   of wiping, so restoring never deletes what is already here. */
+function backupCollect(){
+ var data={};
+ try{for(var i=0;i<localStorage.length;i++){
+  var k=localStorage.key(i);
+  if(!k||k.indexOf("krlive.")!==0)continue;
+  try{data[k.slice(7)]=JSON.parse(localStorage.getItem(k))}catch(e){}
+ }}catch(e){}
+ return data}
+function backupCounts(data){
+ data=data||backupCollect();
+ var n=function(k){return Array.isArray(data[k])?data[k].length:0};
+ return{videos:n("practice"),vocab:n("vocab"),feedback:n("feedback"),
+  lex:n("userLex"),progress:data.progress?Object.keys(data.progress).length:0}}
+function backupSummaryText(c){
+ return "导入视频 "+c.videos+" 条 · 生词 "+c.vocab+" 个 · 学习进度 "+c.progress+
+  " 条 · 报错反馈 "+c.feedback+" 条 · 词库纠正 "+c.lex+" 条"}
+function exportBackup(){
+ var data=backupCollect();delete data.syncPass;
+ var c=backupCounts(data);
+ var payload={app:"krlive-backup",version:1,
+  exportedAt:new Date().toISOString(),counts:c,data:data};
+ var blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
+ var d=new Date(),pad=function(n){return(n<10?"0":"")+n};
+ var name="韩语直播学习备份-"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+
+  "-"+pad(d.getHours())+pad(d.getMinutes())+".json";
+ var a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);a.download=name;
+ document.body.appendChild(a);a.click();
+ setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},800);
+ lsSet("lastBackupAt",Date.now());
+ toast("备份文件已导出："+backupSummaryText(c));
+ var el=document.getElementById("backup-last");
+ if(el)el.textContent="上次导出备份：刚刚。换设备时在新设备打开这个网站，点「导入备份恢复」选这个文件就行。";
+ return c}
+function mergeByKey(cur,inc,keyFn,pick){
+ var out=(cur||[]).slice(),pos={};
+ out.forEach(function(x,i){pos[keyFn(x)]=i});
+ (inc||[]).forEach(function(x){
+  var k=keyFn(x);
+  if(k==null||k===""){out.push(x);return}
+  if(pos[k]==null){pos[k]=out.length;out.push(x)}
+  else out[pos[k]]=pick?pick(out[pos[k]],x):x});
+ return out}
+function importBackupData(payload){
+ var inc=payload&&payload.data;
+ if(!inc||typeof inc!=="object")throw new Error("这个文件不是备份文件，选错了？");
+ var known=["practice","vocab","feedback","userLex","progress","columns"];
+ if(!known.some(function(k){return k in inc}))
+  throw new Error("备份文件里没找到学习数据，选错文件了？");
+ var cur=backupCollect(),merged={};
+ Object.keys(inc).forEach(function(k){merged[k]=inc[k]});
+ Object.keys(cur).forEach(function(k){if(!(k in merged))merged[k]=cur[k]});
+ /* imported videos: same id / same YouTube id / same direct link =
+    same video; keep whichever copy has more subtitle lines */
+ merged.practice=mergeByKey(cur.practice,inc.practice,function(p){
+   return p.yt?("yt:"+p.yt):(p.direct?("direct:"+p.direct):("id:"+p.id))},
+  function(a,b){return ((b.lines||[]).length>=(a.lines||[]).length)?b:a});
+ merged.vocab=mergeByKey(cur.vocab,inc.vocab,function(v){return v.word},
+  function(a,b){var m=Object.assign({},a,b);m.mastered=!!(a.mastered||b.mastered);return m});
+ merged.feedback=mergeByKey(cur.feedback,inc.feedback,function(f){return String(f.id)});
+ merged.userLex=mergeByKey(cur.userLex,inc.userLex,function(e){return e.ko},
+  function(a,b){return ((b.at||0)>=(a.at||0))?b:a});
+ var prog=Object.assign({},inc.progress||{});
+ Object.keys(cur.progress||{}).forEach(function(id){
+  prog[id]=Math.max(+prog[id]||0,+cur.progress[id]||0)});
+ merged.progress=prog;
+ var cols=(cur.columns||[]).slice();
+ (inc.columns||[]).forEach(function(c){if(cols.indexOf(c)<0)cols.push(c)});
+ merged.columns=cols;
+ /* per-video notes / studied / line edits / chat */
+ Object.keys(inc).forEach(function(k){
+  var m=k.match(/^(notes|studied|lineEdits|chat)\.(.+)$/);
+  if(!m||!(k in cur))return;
+  if(m[1]==="studied"){
+   var u=(cur[k]||[]).slice();
+   (inc[k]||[]).forEach(function(x){if(u.indexOf(x)<0)u.push(x)});
+   merged[k]=u}
+  else if(m[1]==="chat"){
+   merged[k]=((inc[k]||[]).length>=(cur[k]||[]).length)?inc[k]:cur[k]}
+  else merged[k]=Object.assign({},cur[k],inc[k])});
+ var failed=[];
+ Object.keys(merged).forEach(function(k){
+  if(k==="lastBackupAt"||k==="syncPass")return;
+  if(!lsSet(k,merged[k]))failed.push(k)});
+ FB_CACHE=null;ULEX_CACHE=null;
+ if(failed.length)throw new Error("本机存储空间不够，有 "+failed.length+
+  " 项没恢复上。先删掉不看的导入视频，再重新导入一次。");
+ return backupCounts(merged)}
+
+/* ===== cloud sync (Netlify Function + Blobs, same origin /api/sync) =====
+   The site itself holds the backup: on open it pulls the cloud copy
+   and merges it into this device (imported videos, vocab, progress,
+   feedback, lexicon corrections, columns, notes...), then pushes the
+   merged result back. Any later change schedules a debounced push,
+   and leaving the page flushes it. Merge semantics are the same as
+   file restore, so two devices converge instead of overwriting.
+   If the function is not deployed yet (preview / plain file), the
+   status line says so honestly and local save + file backup still
+   work; sync retries on its own. */
+function syncPass(){return lsGet("syncPass","")||""}
+var SYNC={status:"idle",msg:"",timer:null,retry:null,busy:false,queued:false,suppress:false,available:null};
+function syncStatusText(){
+ if(SYNC.status==="ok")return "云端同步：已同步到网站 · "+SYNC.msg;
+ if(SYNC.status==="working")return "云端同步：同步中…";
+ if(SYNC.status==="nopass")return "云端同步：先在下面设置一个同步口令（每台设备输同一个，就能自动恢复）";
+ if(SYNC.status==="unavailable")return "云端同步：还没接通（本地已保存，导出备份也能恢复）";
+ if(SYNC.status==="fail")return "云端同步失败："+SYNC.msg+"（本地已保存，会自动重试）";
+ return "云端同步：打开网站会自动从云端恢复并合并"}
+function setSyncStatus(status,msg){
+ SYNC.status=status;SYNC.msg=msg||"";
+ ["cloud-status","cloud-status-home"].forEach(function(id){
+  var el=document.getElementById(id);
+  if(el)el.textContent=syncStatusText()})}
+function syncTimeText(ts){var d=new Date(ts),pad=function(n){return(n<10?"0":"")+n};
+ return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds())}
+function scheduleCloudPush(){
+ if(SYNC.suppress)return;
+ if(SYNC.timer)clearTimeout(SYNC.timer);
+ SYNC.timer=setTimeout(function(){SYNC.timer=null;cloudPush()},6000)}
+function b64FromBytes(bytes){var out="",CH=0x8000;
+ for(var i=0;i<bytes.length;i+=CH)
+  out+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));
+ return btoa(out)}
+function bytesFromB64(b64){var bin=atob(b64),bytes=new Uint8Array(bin.length);
+ for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return bytes}
+async function gzipB64(text){
+ if(typeof CompressionStream==="undefined")return null;
+ var stream=new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+ var buf=await new Response(stream).arrayBuffer();
+ return b64FromBytes(new Uint8Array(buf))}
+async function gunzipB64(b64){
+ var stream=new Blob([bytesFromB64(b64)]).stream()
+  .pipeThrough(new DecompressionStream("gzip"));
+ return await new Response(stream).text()}
+async function cloudFetch(method,body,keepalive){
+ var opts={method:method,headers:{"x-sync-pass":syncPass()}};
+ if(body){opts.headers["Content-Type"]="application/json";
+  opts.body=JSON.stringify(body);if(keepalive)opts.keepalive=true}
+ return fetchTimeout("/api/sync",opts,20000)}
+async function cloudPull(){
+ if(!syncPass())return{noPass:true};
+ var r=await cloudFetch("GET");
+ if(r.status===404||r.status===405){SYNC.available=false;return null}
+ if(!r.ok)throw new Error("云端返回 "+r.status);
+ SYNC.available=true;
+ var payload=await r.json();
+ if(!payload||payload.empty)return{empty:true};
+ if(payload.gz)return{data:JSON.parse(await gunzipB64(payload.gz)),
+  updatedAt:payload.updatedAt||0};
+ return payload}
+async function cloudPush(keepalive){
+ if(!syncPass()){setSyncStatus("nopass");return}
+ if(SYNC.busy){SYNC.queued=true;return}
+ SYNC.busy=true;setSyncStatus("working");
+ try{
+  var data=backupCollect();
+  delete data.lastBackupAt;delete data.lastCloudSyncAt;delete data.syncPass;
+  var text=JSON.stringify(data),gz=null;
+  try{gz=await gzipB64(text)}catch(e){gz=null}
+  var body=gz?{app:"krlive-backup",version:1,gz:gz}
+             :{app:"krlive-backup",version:1,data:data};
+  var r=await cloudFetch("PUT",body,keepalive);
+  if(r.status===404||r.status===405){
+   SYNC.available=false;setSyncStatus("unavailable");return}
+  if(!r.ok)throw new Error("云端返回 "+r.status);
+  SYNC.available=true;
+  var res=await r.json().catch(function(){return{}});
+  var at=res.updatedAt||Date.now();
+  SYNC.suppress=true;lsSet("lastCloudSyncAt",at);SYNC.suppress=false;
+  setSyncStatus("ok",syncTimeText(at));
+ }catch(e){
+  setSyncStatus(SYNC.available===false?"unavailable":"fail",
+   (e&&e.message)||"网络不通");
+  if(SYNC.retry)clearTimeout(SYNC.retry);
+  SYNC.retry=setTimeout(function(){cloudPush()},60000);
+ }finally{
+  SYNC.busy=false;
+  if(SYNC.queued){SYNC.queued=false;scheduleCloudPush()}}}
+async function cloudSyncInitial(){
+ setSyncStatus("working");
+ var before=JSON.stringify(backupCounts());
+ try{
+  var remote=await cloudPull();
+  if(remote&&remote.noPass){setSyncStatus("nopass");return}
+  if(remote===null){setSyncStatus("unavailable");return}
+  if(remote.data){
+   SYNC.suppress=true;
+   try{importBackupData({data:remote.data})}finally{SYNC.suppress=false}
+   var after=backupCounts();
+   if(JSON.stringify(after)!==before){
+    toast("已从云端恢复："+backupSummaryText(after));
+    if(view.type!=="live")go(view)}
+  }
+ }catch(e){
+  setSyncStatus("fail",(e&&e.message)||"网络不通");
+  if(SYNC.retry)clearTimeout(SYNC.retry);
+  SYNC.retry=setTimeout(cloudSyncInitial,60000);
+  return}
+ await cloudPush()}
+try{document.addEventListener("visibilitychange",function(){
+ if(document.visibilityState==="hidden"&&SYNC.timer){
+  clearTimeout(SYNC.timer);SYNC.timer=null;cloudPush(true)}})}catch(e){}
+
+function backupPanelHTML(){
+ var c=backupCounts(),last=lsGet("lastBackupAt",0);
+ var lastText=last?("上次导出备份："+new Date(last).toLocaleString()+
+   "。换设备时在新设备打开这个网站，点「导入备份恢复」选备份文件就行。")
+  :"还没导出过备份。导出一份存到文件/网盘里，换手机、清缓存都不怕丢。";
+ return '<section class="panel"><h2>备份与恢复</h2>'
+ +'<p class="sub">批量导入的视频和字幕、生词、学习进度、报错和词库纠正都会自动同步到网站云端，'
+ +'换设备打开网站就自动恢复合并，什么时候都能搜到。也可以再导出一份备份文件自己留着；导入是合并的，不会删掉已有内容。</p>'
+ +'<p class="sub" id="cloud-status" role="status">'+syncStatusText()+'</p>'
+ +'<label class="fl">云端同步口令（自己定一个，每台设备输同一个；只存在这台设备里，不会写进备份）'
+ +'<input class="field" id="sync-pass" type="password" autocomplete="current-password" '
+ +'placeholder="'+(syncPass()?"已设置，输入新口令可更换":"比如一句只有你知道的话，至少 6 位")+'"></label>'
+ +'<p class="sub" id="backup-counts">现在本机有：'+backupSummaryText(c)+'</p>'
+ +'<p class="sub" id="backup-status" role="status">已自动保存到本机</p>'
+ +'<p class="sub" id="backup-last">'+lastText+'</p>'
+ +'<div class="row" style="margin-top:10px">'
+ +'<button class="pill dark" id="cloud-sync-now">立即同步到云端</button>'
+ +'<button class="pill" id="backup-export">一键导出备份文件</button>'
+ +'<button class="pill" id="backup-import">导入备份恢复</button>'
+ +'<input type="file" id="backup-file" accept=".json,application/json" style="display:none" aria-label="选择备份文件">'
+ +'</div><p id="backup-msg" role="status" style="font-weight:700;margin-top:10px"></p></section>'}
+function bindBackupPanel(){
+ var exp=$("#backup-export"),imp=$("#backup-import"),file=$("#backup-file");
+ if(!exp||!imp||!file)return;
+ var syncNow=$("#cloud-sync-now");
+ if(syncNow)syncNow.onclick=function(){
+  var passEl=$("#sync-pass"),pass=passEl?passEl.value.trim():"";
+  if(pass){
+   if(pass.length<6){toast("口令至少 6 位");return}
+   SYNC.suppress=true;lsSet("syncPass",pass);SYNC.suppress=false;
+   if(passEl)passEl.value=""}
+  if(!syncPass()){toast("先输入同步口令");return}
+  cloudSyncInitial()};
+ exp.onclick=function(){exportBackup();
+  var el=$("#backup-counts");
+  if(el)el.textContent="现在本机有："+backupSummaryText(backupCounts())};
+ imp.onclick=function(){file.click()};
+ file.onchange=function(){
+  var f=file.files&&file.files[0];file.value="";
+  if(!f)return;
+  var msg=$("#backup-msg");msg.textContent="正在恢复备份…";
+  var reader=new FileReader();
+  reader.onload=function(){
+   try{
+    var payload=JSON.parse(String(reader.result||""));
+    var c=importBackupData(payload);
+    msg.textContent="恢复好了："+backupSummaryText(c)+"。去首页就能看到导入的视频。";
+    toast("备份已恢复");
+    var el=$("#backup-counts");
+    if(el)el.textContent="现在本机有："+backupSummaryText(c);
+    if(view.type==="search")renderSearch();
+   }catch(e){msg.textContent="没恢复上："+(e.message||e)}};
+  reader.onerror=function(){msg.textContent="没恢复上：文件读不出来，换个文件再试"};
+  reader.readAsText(f)}}
+
 /* ===== subtitle error reports + user lexicon corrections =====
    Every subtitle line has a 报错 button beside it. A report keeps
    the video, timestamp, original Korean/Chinese, chosen reasons,
@@ -562,7 +843,7 @@ function renderFeedback(){
  $("#app").innerHTML='<main class="wrap" style="max-width:820px">'
  +'<div class="backrow"><button class="iconbtn" id="fbback" aria-label="返回直播库">'
  +icon("back")+'</button><div><div class="livetitle">字幕反馈</div>'
- +'<div class="meta">共 '+list.length+' 条 · 保存在这台设备里，复制后发给我就能照着改</div></div></div>'
+ +'<div class="meta">共 '+list.length+' 条 · 保存在这台设备里，复制后发给我就能照着改 · 在「搜视频」页可导出备份</div></div></div>'
  +(list.length?'<button class="bigbtn" id="fb-copyall" style="margin:6px 0 14px">一键复制全部反馈（'
    +list.length+' 条）</button>'
   +list.map(function(f){
@@ -695,6 +976,7 @@ function renderHome(){
  $("#app").innerHTML='<main class="wrap">'
  +'<p class="eyebrow ko">라이브로 배우는 한국어</p><h1>看直播，学韩语</h1>'
  +'<p class="sub">'+c.live+' 场 Weverse 直播 + '+c.eno+" 集 EN-O'CLOCK + 播客，共 "+c.lines.toLocaleString()+' 句韩中字幕。点开任意一场，视频在页面里播，字幕跟着真实进度走。</p>'
+ +'<p class="meta" id="cloud-status-home" role="status" style="margin:-6px 2px 10px">'+syncStatusText()+'</p>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="hq" aria-label="搜索直播" placeholder="搜索直播：成员、日期、标题…" value="'+esc(homeState.q)+'"></div>'
  +'<div class="chips" aria-label="分类">'+homeCategories().map(function(c){return '<button class="pill'+(homeState.cat===c.key?" on":"")+'" data-cat="'+esc(c.key)+'">'+esc(c.label)+'</button>'}).join("")+'</div>'
  +(homeState.cat==="live"?'<div class="chips subchips" aria-label="直播成员子分类">'+["全部"].concat(MEMBER_ORDER).concat(["全员"]).map(function(m){return '<button class="pill'+(homeState.member===m?" on":"")+'" data-member="'+esc(m)+'">'+(m==="全部"?"全部成员":esc(m))+'</button>'}).join("")+'</div>':"")
@@ -739,10 +1021,12 @@ function renderSearch(){
  +'<p id="berr" role="alert" style="color:var(--coral);font-weight:700"></p>'
  +'<button class="bigbtn" id="bgo">开始批量导入</button>'
  +'<div id="bprogress" aria-live="polite"></div></section>'
+ +backupPanelHTML()
  +'<div class="chips">'+["성훈 라이브","정원 라이브","EN-O\'CLOCK","반기결산","朴成训","梁祯元","全员"].map(function(k){return '<button class="pill" data-kw="'+esc(k)+'">'+esc(k)+'</button>'}).join("")+'</div>'
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="sq" aria-label="在直播库里搜" placeholder="搜直播库：标题、成员、日期…"></div>'
  +'<div id="sres"></div></main>'+navHTML("search");
  bindNav(document);
+ bindBackupPanel();
  var bdest=$("#bdest");
  bdest.onchange=function(){$("#bnewrow").style.display=bdest.value==="new"?"block":"none"};
  $("#bgo").onclick=async function(){
@@ -786,7 +1070,11 @@ function renderSearch(){
    '<p style="font-weight:800;margin:12px 0 4px">导入完成：成功 '+ok+' 条'
    +(skip?"，重复跳过 "+skip+" 条":"")
    +(fail?"，字幕失败 "+fail+" 条（视频已导入可播放，点每条的「重试抓字幕」再试）":"")
-   +'。去首页「'+esc(dest.label)+'」分类就能看到。</p>');
+   +'。去首页「'+esc(dest.label)+'」分类就能看到。已自动保存到本机，'
+   +'换设备前记得在下面导出一份备份。</p>'
+   +'<div class="row" style="margin:4px 0 10px">'
+   +'<button class="pill dark" id="bexport">导出备份文件（防换设备丢失）</button></div>');
+  var bexp=$("#bexport");if(bexp)bexp.onclick=function(){exportBackup()};
  };
  function doSearch(){var q=$("#sq").value.trim().toLowerCase();var box=$("#sres");
   if(!q){box.innerHTML='<p class="empty">输入关键词，或点上面的常用词</p>';return}
@@ -813,7 +1101,7 @@ function renderVocab(){
  var card=list[Math.min(vocabState.idx,Math.max(list.length-1,0))];
  $("#app").innerHTML='<main class="wrap" style="max-width:820px">'
  +'<div class="backrow"><button class="iconbtn" id="vback" aria-label="返回直播库">'+icon("back")+'</button><div><div class="livetitle">生词本</div>'
- +'<div class="meta">共 '+vocab.length+' 个 · 已掌握 '+vocab.filter(function(v){return v.mastered}).length+' 个 · 存在这台设备浏览器里</div></div></div>'
+ +'<div class="meta">共 '+vocab.length+' 个 · 已掌握 '+vocab.filter(function(v){return v.mastered}).length+' 个 · 存在这台设备浏览器里 · 在「搜视频」页可导出备份</div></div></div>'
  /* vocab */
  +'<div class="searchbar"><span aria-hidden="true">'+icon("search")+'</span><input id="vq" aria-label="搜生词" placeholder="搜生词…" value="'+esc(vocabState.q)+'"></div>'
  +'<div class="chips">'+[["all","全部"],["learning","学习中"],["mastered","已掌握"]].map(function(f){return '<button class="pill'+(vocabState.filter===f[0]?" on":"")+'" data-vf="'+f[0]+'">'+f[1]+'</button>'}).join("")
@@ -1059,7 +1347,7 @@ async function renderLive(id){
     variantIdx:Math.min(3,Math.max(0,+lsGet("ytVariant",0)||0)),hasPlayed:false,errorHandled:false,
     srcKind:null,forceAlt:false,altTried:false,altFailed:false,altExclude:[],altLoading:false,altWatch:null,altBase:null,
     poll:null,progAt:0,syncOff:Math.max(-3,Math.min(3,+lsGet("syncOffset."+id,lsGet("syncOffset",0))||0)),
-    dict:{idx:0},fill:{idx:0,picked:{},checked:false},chat:lsGet("chat."+id,[])};
+    fill:{idx:0,picked:{},checked:false,kind:"word"},chat:lsGet("chat."+id,[])};
  var gr=guessRatio(it);
  $("#app").innerHTML='<main class="livewrap" style="--vrn:'+gr.toFixed(4)+'">'
  +'<div class="backrow"><button class="iconbtn" id="lback" aria-label="返回">'+icon("back")+'</button>'
@@ -1072,7 +1360,7 @@ async function renderLive(id){
  +'<div class="leftctl"><div id="phint" class="phint" style="display:none"></div>'
  +'<div id="pnotice"></div><div id="psrc"></div>'
  +'<div class="modebar" role="tablist">'
- +[["subs","字幕"],["dictation","听写"],["fill","填空"],["chat","聊天"]].map(function(m){
+ +[["subs","字幕"],["fill","填空"],["chat","聊天"]].map(function(m){
    return '<button class="pill'+(m[0]==="subs"?" on":"")+'" data-mode="'+m[0]+'" role="tab">'+m[1]+'</button>'}).join("")
  +'<button class="pill" id="tglZh" style="flex:1.15 1 0">中文开</button><button class="pill" id="tglRom" style="flex:1.35 1 0">罗马音开</button>'
  +'</div><div class="syncbar"><span class="synclabel">字幕同步</span>'
@@ -1123,7 +1411,9 @@ function bottomBarHTML(){
  +'<button class="ctrl" id="b-loop" aria-label="单句循环" aria-pressed="false">'+icon("loop")+'</button>'
  +'<button class="ctrl main" id="b-play" aria-label="播放或暂停">'+icon("play")+'</button>'
  +'<button class="ctrl" id="b-next" aria-label="下一句字幕">'+icon("next")+'</button>'
- +'<span class="rateseg" role="group" aria-label="播放语速"><button data-rate="1" class="on">1×</button><button data-rate="0.75">0.75×</button></span>'
+ +'<span class="rateseg" role="group" aria-label="播放语速">'
+  +[0.5,0.75,1,1.25].map(function(r){return '<button data-rate="'+r+'"'+(r===1?' class="on"':'')+'>'+r+'×</button>'}).join("")
+  +'</span>'
  +'</div><p id="b-loopmsg" class="ko" style="display:none;text-align:center;font-size:12px;color:var(--accent2);margin:4px 0 0"></p>'
  +'</div></div>'}
 function durEst(){var v=$("#directvideo");if(v&&isFinite(v.duration)&&v.duration>0)return v.duration;
@@ -2974,7 +3264,7 @@ async function retryCaptions(id,onStatus){
 /* ===== subtitle mode + word sheet ===== */
 function setMode(m){if(!L)return;L.mode=m;
  $$("[data-mode]").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
- if(m==="subs"){resumeFollow();renderSubs();scrollToCur(false)}else if(m==="dictation")renderDictation();
+ if(m==="subs"){resumeFollow();renderSubs();scrollToCur(false)}
  else if(m==="fill")renderFill();else renderChat()}
 function markSel(){$$(".subline").forEach(function(el,i){el.classList.toggle("sel",i===L.sel);
  var d=$(".detail",el);if(d&&i!==L.sel)d.remove();
@@ -2992,7 +3282,7 @@ function subLineHTML(ln,i){
  +(L.showZh&&ln.zh?'<p class="zh">'+esc(ln.zh)+'</p>':"")
  +(i===L.sel?detailHTML(i):"")
  +'</div><div class="sidebtns">'
- +(ln.start!=null?[1,0.75].map(function(r){return '<button class="ratebtn'+(L.rate===r?" on":"")+'" data-replay="'+r+'" data-rline="'+i+'" aria-label="以 '+r+' 倍速回放原视频这一句">'+icon("play")+' '+(r===1?"1×":"0.75×")+'</button>'}).join(""):"")
+ +(ln.start!=null?[0.5,0.75,1,1.25].map(function(r){return '<button class="ratebtn'+(L.rate===r?" on":"")+'" data-replay="'+r+'" data-rline="'+i+'" aria-label="以 '+r+' 倍速回放原视频这一句">'+icon("play")+' '+r+'×</button>'}).join(""):"")
  +'<button class="ratebtn" data-expand="'+i+'" aria-label="展开或收起解析">'+icon(i===L.sel?"chevUp":"chevDown")+'</button>'
  +(function(){var done=fbList().some(function(f){
     return String(f.itemId)===String(L.it.id)&&f.line===i});
@@ -3164,43 +3454,19 @@ function openWord(li,wi){var ln=L.lines[li],ws=wordsOf(ln.ko),surface=ws[wi]||""
    meaning:$("[data-meaning]",mask).value.trim()||ex.meaning||"",grammar:ex.grammar||"",
    example:ln.ko,liveTitle:L.it.title,mastered:false});
   lsSet("vocab",vocab);$("[data-msg]",mask).textContent="已加入生词本"}};
-/* ===== dictation / fill / chat ===== */
+/* ===== fill (word + grammar) / chat ===== */
 function practiceLineIdx(state){if(!L.lines.length)return -1;
  return Math.min(state.idx,L.lines.length-1)}
-function renderDictation(){var body=$("#modebody");
- if(!L.lines.length){body.innerHTML='<p class="empty">先有字幕才能听写</p>';return}
- if(L.dict.idx===0&&L.cur>0)L.dict.idx=L.cur;
- var i=practiceLineIdx(L.dict),ln=L.lines[i];
- body.innerHTML='<div class="panel"><h2>听写 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
- +'<p class="sub">点 1× 或 0.75× 回放原视频这一句，听完把韩语打出来，不用管标点。</p>'
- +'<div class="row" style="margin:12px 0"><button class="pill dark" data-dreplay="1">'+icon("play")+'1× 回放</button>'
- +'<button class="pill" data-dreplay="0.75">'+icon("play")+'0.75× 回放</button>'
- +'<button class="pill" data-dspeak>'+icon("speaker")+'朗读</button></div>'
- +'<label class="fl">你听到的韩语<textarea class="field ko" id="dinput" rows="2" placeholder="在这里打韩语…"></textarea></label>'
- +'<div id="dresult"></div>'
- +'<div class="row"><button class="pill dark" id="dcheck">对答案</button>'
- +'<button class="pill" id="dprev">上一句</button><button class="pill" id="dnext">下一句</button>'
- +'<button class="pill" id="drandom">随机一句</button></div></div>';
- $$("[data-dreplay]",body).forEach(function(b){b.onclick=function(){replayLine(i,+b.dataset.dreplay)}});
- $("[data-dspeak]",body).onclick=function(){speak(ln.ko)};
- $("#dprev").onclick=function(){L.dict.idx=(i-1+L.lines.length)%L.lines.length;renderDictation()};
- $("#dnext").onclick=function(){L.dict.idx=(i+1)%L.lines.length;renderDictation()};
- $("#drandom").onclick=function(){L.dict.idx=Math.floor(Math.random()*L.lines.length);renderDictation()};
- $("#dcheck").onclick=function(){
-  var target=wordsOf(ln.ko).map(cleanWord).filter(Boolean);
-  var mine=wordsOf($("#dinput").value).map(cleanWord).filter(Boolean);
-  var pool=mine.slice(),marks=target.map(function(w){var at=pool.indexOf(w);
-   if(at>=0){pool.splice(at,1);return{w:w,ok:true}}return{w:w,ok:false}});
-  var correct=marks.filter(function(m){return m.ok}).length;
-  var pct=target.length?Math.round(correct/target.length*100):0;
-  $("#dresult").innerHTML='<div style="background:var(--bg);border-radius:16px;padding:14px;margin:10px 0">'
-  +'<b>'+(pct===100?"完美——每个词都对了":pct>=60?"不错——有几处小错":"再听一遍，慢慢来")+'</b>'
-  +'<span class="meta"> 答对 '+correct+'/'+target.length+' 个词（'+pct+'%）</span>'
-  +'<p class="ko" style="font-size:18px;font-weight:600;line-height:1.9">'+marks.map(function(m){
-     return '<span style="color:'+(m.ok?"var(--accent2)":"var(--coral)")+'">'+esc(m.w)+'</span>'}).join(" ")+'</p>'
-  +(ln.zh?'<p class="sub">'+esc(ln.zh)+'</p>':"")+'</div>'};
-}
-function renderFill(){var body=$("#modebody");
+function renderFill(){if(L.fill.kind==="grammar"){renderGrammarFill();return}renderWordFill()}
+function fillKindBar(){return '<div class="chips" style="margin:0 0 12px">'
+ +[["word","词语填空"],["grammar","语法填空"]].map(function(k){
+   return '<button class="pill'+(L.fill.kind===k[0]?" on":"")+'" data-fillkind="'+k[0]+'">'+k[1]+'</button>'}).join("")+'</div>'}
+function bindFillKind(body){$$("[data-fillkind]",body).forEach(function(b){b.onclick=function(){
+ L.fill.kind=b.dataset.fillkind;L.fill.picked={};L.fill.checked=false;renderFill()}})}
+function fillReplayRow(){return '<div class="row" style="margin:12px 0">'
+ +[0.5,0.75,1,1.25].map(function(r){
+   return '<button class="pill'+(r===1?" dark":"")+'" data-frep="'+r+'">'+icon("play")+r+'× 回放</button>'}).join("")+'</div>'}
+function renderWordFill(){var body=$("#modebody");
  if(!L.lines.length){body.innerHTML='<p class="empty">先有字幕才能填空</p>';return}
  if(L.fill.idx===0&&L.cur>0)L.fill.idx=L.cur;
  var i=practiceLineIdx(L.fill),ln=L.lines[i],ws=wordsOf(ln.ko);
@@ -3214,10 +3480,10 @@ function renderFill(){var body=$("#modebody");
    if(c.length>=2&&answers.indexOf(c)<0&&distract.indexOf(c)<0&&distract.length<8)distract.push(c)})}
  var opts=answers.concat(distract.slice(0,Math.max(2,6-answers.length)));
  opts.sort(function(a,b){return (a.charCodeAt(0)*7+a.length)%5-(b.charCodeAt(0)*7+b.length)%5});
- body.innerHTML='<div class="panel"><h2>填空 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
+ body.innerHTML='<div class="panel"><h2>词语填空 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
+ +fillKindBar()
  +'<p class="sub">先回放原声，再把空缺的词选出来。</p>'
- +'<div class="row" style="margin:12px 0"><button class="pill dark" data-frep="1">'+icon("play")+'1× 回放</button>'
- +'<button class="pill" data-frep="0.75">'+icon("play")+'0.75× 回放</button></div>'
+ +fillReplayRow()
  +'<p class="ko" style="font-size:21px;font-weight:600;line-height:2">'+ws.map(function(w,k){
    if(blanks.indexOf(k)>=0){var picked=L.fill.picked[k];
     var cls=L.fill.checked?(picked===cleanWord(w)?"color:var(--accent2)":"color:var(--coral)"):"";
@@ -3232,6 +3498,7 @@ function renderFill(){var body=$("#modebody");
  +'<button class="pill" id="fclear">重选</button>'
  +'<button class="pill" id="fprev">上一句</button><button class="pill" id="fnext">下一句</button>'
  +'<button class="pill" id="frandom">随机一句</button></div></div>';
+ bindFillKind(body);
  $$("[data-frep]",body).forEach(function(b){b.onclick=function(){replayLine(i,+b.dataset.frep)}});
  $$("[data-opt]",body).forEach(function(b){b.onclick=function(){
   var empty=blanks.filter(function(k){return !L.fill.picked[k]})[0];
@@ -3246,6 +3513,123 @@ function renderFill(){var body=$("#modebody");
  $("#fnext").onclick=function(){goFill((i+1)%L.lines.length)};
  $("#frandom").onclick=function(){goFill(Math.floor(Math.random()*L.lines.length))};
 }
+
+/* ===== grammar fill: blank out particles / endings in the real line ===== */
+var GRAM_PARTICLES=["에서는","에서","에게서","한테서","으로","에게","한테","부터","까지","처럼","보다","마다","조차","마저","밖에","이랑","하고","이나","라도","은","는","이","가","을","를","에","의","와","과","도","만","로","께","랑","나"];
+var GRAM_ENDINGS=["고 싶어요","싶어요","아주세요","어주세요","주세요","을게요","ㄹ게요","을까요","ㄹ까요","겠습니다","습니다","입니다","합니다","했어요","었어요","았어요","였어요","잖아요","거든요","이에요","예요","거예요","해요","네요","군요","지요","까요","으면","으면서","으려고","으니까","아서","어서","여서","지만","는데","은데","면서","려고","도록","거든","잖아","면","면서","러","게","죠","요","네","군","지","어","아","여","다","자","니"];
+var GRAM_NOTES={"은":"话题助词（有收音）","는":"话题助词（无收音）","이":"主格助词（有收音）","가":"主格助词（无收音）",
+ "을":"宾格助词（有收音）","를":"宾格助词（无收音）","에":"在…/到…（地点·时间）","에서":"在…（动作地点）/从…",
+ "으로":"用…/向…（有收音）","로":"用…/向…（无收音）","와":"和…（无收音）","과":"和…（有收音）","도":"也",
+ "만":"只…","의":"…的","부터":"从…开始","까지":"到…为止","에게":"给/向…（人）","한테":"给/向…（人，口语）",
+ "처럼":"像…一样","보다":"比…","마다":"每…","이랑":"和…（口语）","하고":"和…（口语）","이나":"…或…",
+ "요":"礼貌语尾","어요":"礼貌现在时","아요":"礼貌现在时","여요":"礼貌现在时","해요":"礼貌现在时（하다）",
+ "했어요":"礼貌过去时","었어요":"礼貌过去时","았어요":"礼貌过去时","였어요":"礼貌过去时","이에요":"是…（礼貌）","예요":"是…（礼貌）","거예요":"会…/是…的",
+ "죠":"…吧（确认）","지요":"…吧（确认）","네요":"…呢（感叹/发现）","군요":"原来…啊","까요":"…吗/…好吗（提议）",
+ "을까요":"…好吗（提议）","ㄹ까요":"…好吗（提议）","면":"如果…","으면":"如果…","지만":"但是…",
+ "는데":"…（铺垫背景）","은데":"…（铺垫背景）","면서":"一边…一边…","으면서":"一边…一边…",
+ "려고":"打算…","으려고":"打算…","러":"去…（目的）","게":"…地/让…","도록":"为了…/以便…",
+ "아서":"因为…/…后","어서":"因为…/…后","여서":"因为…/…后","니까":"因为…","으니까":"因为…",
+ "거든요":"因为…（解释）","잖아요":"不是…嘛","싶어요":"想…","고 싶어요":"想…",
+ "주세요":"请…","아주세요":"请…","어주세요":"请…","을게요":"我会…（承诺）","ㄹ게요":"我会…（承诺）",
+ "습니다":"礼貌陈述（正式）","입니다":"是…（正式）","합니다":"礼貌陈述（正式）","겠습니다":"会…（正式）",
+ "어":"非敬语语尾","아":"非敬语语尾","여":"非敬语语尾","다":"陈述语尾","자":"…吧（提议）","니":"…吗（疑问）",
+ "네":"…呢","군":"原来…","지":"…吧","거든":"因为…","잖아":"不是…嘛"};
+function gramBlanksOf(ln){
+ var ws=wordsOf(ln.ko),blanks=[];
+ function findSuffix(w,list){
+  var c=cleanWord(w);
+  for(var j=0;j<list.length;j++){
+   var suf=list[j];
+   if(c.length>suf.length&&c.slice(c.length-suf.length)===suf)
+    return{stem:c.slice(0,c.length-suf.length),answer:suf}}
+  return null}
+ var STOP=["같이","많이","빨리","열심히","특히","역시","다시","잠시","혹시","굉장히","정말","진짜","너무","아주","매우","자주","가끔","항상","벌써","아직","이제","오늘","내일","어제","여기","저기","거기","어디","뭐","왜","어떻게","얼마나","이렇게","그렇게","저렇게"];
+ ws.forEach(function(w,k){
+  if(STOP.indexOf(cleanWord(w))>=0)return;
+  var isLast=k===ws.length-1;
+  var hit=isLast?(findSuffix(w,GRAM_ENDINGS)||findSuffix(w,GRAM_PARTICLES))
+                 :(findSuffix(w,GRAM_PARTICLES)||findSuffix(w,GRAM_ENDINGS));
+  if(hit)blanks.push({k:k,stem:hit.stem,answer:hit.answer,
+   type:GRAM_PARTICLES.indexOf(hit.answer)>=0&&!isLast?"particle":"ending"})});
+ /* prefer a mix: last-word ending + up to two particles */
+ var last=blanks.filter(function(b){return b.k===ws.length-1});
+ var rest=blanks.filter(function(b){return b.k!==ws.length-1});
+ return rest.slice(0,2).concat(last).slice(0,3)}
+function gramOptions(blank,blanks){
+ var pool=(blank.type==="particle"?GRAM_PARTICLES:GRAM_ENDINGS)
+  .filter(function(x){return x!==blank.answer&&
+   !blanks.some(function(b){return b.answer===x})});
+ var opts=[blank.answer];
+ for(var j=0;j<pool.length*3&&opts.length<6;j++){
+  var cand=pool[(blank.k*5+j*7+blank.answer.length)%pool.length];
+  if(opts.indexOf(cand)<0)opts.push(cand)}
+ opts.sort(function(a,b){return (a.charCodeAt(0)*7+a.length)%5-(b.charCodeAt(0)*7+b.length)%5});
+ return opts}
+function gramIdxFrom(from,dir){
+ for(var n=0;n<L.lines.length;n++){
+  var idx=((from+dir*n)%L.lines.length+L.lines.length)%L.lines.length;
+  if(gramBlanksOf(L.lines[idx]).length)return idx}
+ return from}
+function renderGrammarFill(){var body=$("#modebody");
+ if(!L.lines.length){body.innerHTML='<p class="empty">先有字幕才能填空</p>';return}
+ if(L.fill.idx===0&&L.cur>0)L.fill.idx=L.cur;
+ if(!gramBlanksOf(L.lines[practiceLineIdx(L.fill)]).length)
+  L.fill.idx=gramIdxFrom(practiceLineIdx(L.fill),1);
+ var i=practiceLineIdx(L.fill),ln=L.lines[i],ws=wordsOf(ln.ko);
+ var blanks=gramBlanksOf(ln);
+ var head='<div class="panel"><h2>语法填空 · 第 '+(i+1)+' / '+L.lines.length+' 句</h2>'
+  +fillKindBar();
+ if(!blanks.length){
+  body.innerHTML=head+'<p class="sub">这一句里没找到能挖的助词或词尾，换一句试试。</p>'
+  +fillReplayRow()
+  +'<p class="ko" style="font-size:21px;font-weight:600;line-height:2">'+esc(ln.ko)+'</p>'
+  +(ln.zh?'<p class="sub">'+esc(ln.zh)+'</p>':"")
+  +'<div class="row"><button class="pill" id="gprev">上一句</button>'
+  +'<button class="pill" id="gnext">下一句</button>'
+  +'<button class="pill" id="grandom">随机一句</button></div></div>';
+ }else{
+  body.innerHTML=head
+  +'<p class="sub">挖掉的是助词和词尾。先回放原声，听听这里用的哪个语法，再选出来。</p>'
+  +fillReplayRow()
+  +'<p class="ko" style="font-size:21px;font-weight:600;line-height:2.1">'+ws.map(function(w,k){
+     var bi=-1;blanks.forEach(function(b,j){if(b.k===k)bi=j});
+     if(bi<0)return esc(w);
+     var b=blanks[bi],picked=L.fill.picked[bi];
+     var cls=L.fill.checked?(picked===b.answer?"color:var(--accent2)":"color:var(--coral)"):"";
+     return esc(b.stem)+'<span class="blank" style="'+cls+'">'+esc(picked||"？")+'</span>'}).join(" ")+'</p>'
+  +(ln.zh?'<p class="sub">'+esc(ln.zh)+'</p>':"")
+  +blanks.map(function(b,bi){
+     return '<p class="meta" style="margin:14px 0 6px">空 '+(bi+1)+'：'
+      +(b.type==="particle"?"选助词":"选词尾")
+      +(L.fill.checked?' · 答案 <b class="ko">'+esc(b.answer)+'</b>'
+        +(GRAM_NOTES[b.answer]?"（"+esc(GRAM_NOTES[b.answer])+"）":""):"")+'</p>'
+      +'<div class="row">'+gramOptions(b,blanks).map(function(o){
+        var sel=L.fill.picked[bi]===o;
+        return '<button class="opt ko'+(sel?" picked":"")+'" data-gopt="'+bi+':'+esc(o)+'">'+esc(o)+'</button>'}).join("")+'</div>'}).join("")
+  +'<div id="gresult"></div>'
+  +'<div class="row" style="margin-top:14px"><button class="pill dark" id="gcheck">检查</button>'
+  +'<button class="pill" id="gclear">重选</button>'
+  +'<button class="pill" id="gprev">上一句</button><button class="pill" id="gnext">下一句</button>'
+  +'<button class="pill" id="grandom">随机一句</button></div></div>';
+ }
+ bindFillKind(body);
+ $$("[data-frep]",body).forEach(function(b){b.onclick=function(){replayLine(i,+b.dataset.frep)}});
+ $$("[data-gopt]",body).forEach(function(b){b.onclick=function(){
+  var at=b.dataset.gopt.indexOf(":");
+  L.fill.picked[+b.dataset.gopt.slice(0,at)]=b.dataset.gopt.slice(at+1);
+  L.fill.checked=false;renderGrammarFill()}});
+ function goGram(n){L.fill.idx=n;L.fill.picked={};L.fill.checked=false;renderGrammarFill()}
+ $("#gprev").onclick=function(){goGram(gramIdxFrom(i-1,-1))};
+ $("#gnext").onclick=function(){goGram(gramIdxFrom(i+1,1))};
+ $("#grandom").onclick=function(){goGram(gramIdxFrom(Math.floor(Math.random()*L.lines.length),1))};
+ var gc=$("#gclear");if(gc)gc.onclick=function(){L.fill.picked={};L.fill.checked=false;renderGrammarFill()};
+ var gk=$("#gcheck");if(gk)gk.onclick=function(){L.fill.checked=true;renderGrammarFill();
+  var right=blanks.filter(function(b,bi){return L.fill.picked[bi]===b.answer}).length;
+  $("#gresult").innerHTML='<p style="font-weight:800;color:'
+   +(right===blanks.length?"var(--accent2)":"var(--coral)")+'">'
+   +(right===blanks.length?"全对，语法耳朵很灵":"对了 "+right+"/"+blanks.length+"，红色的是选错的，答案和说明在每个空下面")+'</p>'};
+}
+
 function chatAnswer(q){var ln=L.cur>=0?L.lines[L.cur]:(L.sel>=0?L.lines[L.sel]:L.lines[0]);
  if(!ln)return "这一条还没有字幕，先导入字幕我们再聊。";
  var a=ln.analysis;
@@ -3298,13 +3682,15 @@ function renderChat(){var body=$("#modebody");
 }
 /* ===== boot ===== */
 (function(){try{loadYtApi().catch(function(){})}catch(e){}
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
  var h=window.location.hash||"";
  var m=h.match(/#\/live\/(.+)/);
  if(m)go({type:"live",id:isNaN(+m[1])?decodeURIComponent(m[1]):+m[1]});
  else if(h.indexOf("#/search")===0)go({type:"search"});
  else if(h.indexOf("#/vocab")===0)go({type:"vocab"});
  else if(h.indexOf("#/feedback")===0)go({type:"feedback"});
- else go({type:"home"})})();
+ else go({type:"home"});
+ try{cloudSyncInitial()}catch(e){}})();
 </script>
 <script>
 /* Belt-and-braces for the Netlify badge frame (see the #nl-badge-frame
