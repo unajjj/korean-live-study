@@ -312,6 +312,12 @@ select.field{appearance:auto;font:inherit}
 .fbcard .ko-line{font-size:18px;font-weight:700;line-height:1.5}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:80;background:linear-gradient(180deg,#3d3d44,#101013);color:#fff;border-radius:999px;padding:11px 20px;font-weight:700;box-shadow:0 16px 40px rgba(17,17,19,.35);max-width:calc(100vw - 32px);text-align:center}
 .sheet h2{margin:0 0 6px;font-size:20px}
+/* Netlify injects its "Powered by Netlify" badge as iframe#nl-badge-frame
+   pinned to the bottom-right, where it covers our bottom glass nav.
+   Pin the frame itself to the top-right instead; !important beats the
+   inline styles Netlify sets on it, including when its card expands.
+   Scaled down a touch so the pill doesn't swallow the page title. */
+iframe#nl-badge-frame,[id*="nl-badge"]{position:fixed!important;top:calc(10px + env(safe-area-inset-top,0px))!important;right:10px!important;bottom:auto!important;left:auto!important;margin:0!important;z-index:60!important;transform:scale(.8)!important;transform-origin:top right!important}
 </style>
 </head>
 <body>
@@ -3299,6 +3305,33 @@ function renderChat(){var body=$("#modebody");
  else if(h.indexOf("#/vocab")===0)go({type:"vocab"});
  else if(h.indexOf("#/feedback")===0)go({type:"feedback"});
  else go({type:"home"})})();
+</script>
+<script>
+/* Belt-and-braces for the Netlify badge frame (see the #nl-badge-frame
+   rule in the stylesheet): if Netlify injects it late or rewrites its
+   inline style when the card expands, re-pin it to the top-right so it
+   never sits over the bottom navigation. */
+(function(){
+ function pin(){
+  var f=document.querySelector('iframe#nl-badge-frame')||document.querySelector('[id*="nl-badge"]');
+  if(!f||!f.style)return;
+  if(!f.__nlObs){f.__nlObs=1;try{new MutationObserver(pin).observe(f,{attributes:true,attributeFilter:['style']})}catch(e){}}
+  var s=f.style;
+  if(s.getPropertyPriority('top')==='important'&&s.getPropertyValue('bottom')==='auto'&&s.getPropertyValue('right')==='10px')return;
+  s.setProperty('position','fixed','important');
+  s.setProperty('top','calc(10px + env(safe-area-inset-top, 0px))','important');
+  s.setProperty('right','10px','important');
+  s.setProperty('bottom','auto','important');
+  s.setProperty('left','auto','important');
+  s.setProperty('margin','0','important');
+  s.setProperty('z-index','60','important');
+  s.setProperty('transform','scale(.8)','important');
+  s.setProperty('transform-origin','top right','important');
+ }
+ pin();
+ [300,1000,2500,5000].forEach(function(t){setTimeout(pin,t)});
+ try{new MutationObserver(pin).observe(document.body,{childList:true})}catch(e){}
+})();
 </script>
 </body>
 </html>
